@@ -1,0 +1,5 @@
+{
+  "name": "HELYS PMS",
+  "description": "HELYS — logiciel de gestion hôtelière (PMS) sécurisé et audité",
+  "requestFramePermissions": ["camera"]
+}

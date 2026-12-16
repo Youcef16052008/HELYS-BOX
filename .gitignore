@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.tmp-tests/
+logs/
+.env
+_legacy_archive/
+.aistudio/
+ocr-tessdata/
+data/backups/
+data/.dev-session-secret
+

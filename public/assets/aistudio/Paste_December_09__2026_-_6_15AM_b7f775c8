@@ -1,0 +1,296 @@
+**Strategically and functionally, HELYS is an unusually strong foundation for the Algerian market. Architecturally and technically, it is a prototype/V1 that is not yet safe to scale to multiple commercial hotels without a targeted V2 refactor.**
+
+(Transparency note: The uploaded `helys.zip` provided the complete 128-file directory tree with exact file sizes, plus the full text of your three strategy reports—not the raw `.js/.jsx/.cjs` source contents. Even without reading every line of code, the file sizes, structure, and documented constraints give a very clear architectural X-ray of where the project stands.)
+
+---
+
+## 1. Honest Diagnosis: Strengths vs. Critical Red Flags
+
+### What You Got Right (Why This Can Actually Win in Algeria)
+
+Most software projects in Algeria fail because they either copy European SaaS models blindly or ignore real hotel workflows. Your base avoids both traps:
+
+* **Real Product-Market Fit:** Positioning HELYS as a **local-first, LAN/Wi-Fi PMS without mandatory cloud subscriptions** directly addresses two of the biggest objections of independent 1–5★ Algerian hoteliers: unstable internet and refusal to pay recurring monthly fees (local competitors like Symloop charge 24,900–49,900 DA/month).
+
+
+* **Deep Local Regulatory Awareness:** Your compliance research accurately maps the exact Algerian legal landscape—**Loi 99-01** (Art. 57–59, 67), **Loi 08-11** (24-hour foreigner declaration), **Loi 25-11** (ANPDP data logs & DPO), **Loi 26-02** (qualified electronic signatures vs. simple internal clicks), and **DGI/LF 2026** rules—without making dangerous, illegal promises of "100% paperless".
+
+
+* **Serious Engineering Discipline:** Having dedicated automated test scripts (`test-stay-pay.mjs`, `test-ca-roles.mjs`, `test-security-and-integrity.mjs`, `test-planning-availability.mjs`, `test-reservation-police-separation.mjs`) puts you ahead of 90% of local commercial software.
+
+
+* **Complete Operational Scope:** The module map (`FrontDesk`, `Planning`, `Rooms`, `Guests`, `Groups`, `Billing`, `Cash`, `Restaurant`, `Maintenance`, `MobileOps`, `Owner`, `Reports`, `compliance.js`, `i18n.js`) already covers the full hotel lifecycle.
+
+
+
+### The Brutal Truth: 5 Bottlenecks Blocking Commercial Scale
+
+| Red Flag | Evidence in Your Files | Commercial Risk in a Real Hotel |
+| --- | --- | --- |
+| **1. Frontend Monolith / Client-Side State** | `ReservationModal.jsx` (80 KB), `storeReducer.js` (67 KB), `Settings.jsx` (55 KB), while `electron/database.cjs` is only 5 KB and `src/sync.js` is 1.6 KB.
+
+ | Business logic, financial math, and RBAC live heavily in React memory/JSON state (`diyafa_v9`). Syncing state blobs across 2–3 PCs over hotel Wi-Fi leads to silent overwrites, double bookings, and mismatched cash registers.
+
+ |
+| **2. "Single-Hotel Hardcoding" Trap** | Hardcoded constraints for `grand-bassin` (floors 1–3, rooms 101–112, staff rooms 108/208/308, Twem 109/209/309, baby-bed depots 111/211/311, 3-pax rooms at 9,000 DA).
+
+ | Right now, HELYS is custom software built for **one** hotel. You cannot cleanly install it in a 22-room hotel in Tlemcen or an 85-room hotel in Oran without breaking assumptions. |
+| **3. The Electron 22 / Windows 7 Security Trap** | Pinned to Electron 22.3.27 to keep Windows 7 compatibility.
+
+ | Electron 22 (Chromium 108 / Node 16) has been End-of-Life for years, and Windows 7 has zero security patches in 2026. Once a hotel connects to the internet for OTA bookings or email, this becomes a severe ransomware and ANPDP liability. |
+| **4. Outdated Droit de Timbre Assumption** | Reports mention configurable flat percentage/DA for cash stamp duty.
+
+ | Since **Loi de Finances 2025 (confirmed in Code du Timbre 2026)**, cash stamp duty is a **3-tier bracket** (1% from 300–30k DA, 1.5% from 30k–100k DA, 2% above 100k DA; min 5 DA), while CIB/Edahabia and checks/wires (if reference is written on receipt—else 2,000 DA fine) are exempt. |
+| **5. Codebase & Build Hygiene** | Both `electron/main.cjs` and `electron/main.js` exist; plain JS (no TypeScript); duplicated `.md` reports and `.aistudio/` artifacts inside the repo.
+
+ | High regression risk when adding features; hard to onboard a second developer; dangerous for accounting/tax calculations where silent `NaN`/type bugs corrupt balances. |
+
+---
+
+## 2. Where to Go Next & What Is the "Next Level"?
+
+Do **not** try to build 100 features right now, and do **not** compete with Oracle OPERA or Cloudbeds on cloud bloat. Your winning lane in Algeria is **"The Bulletproof, Plug-and-Play Local PMS"**—faster to learn than Odoo/Almawarid, cheaper over 3 years than monthly SaaS like Symloop, and legally tailored to Algerian hotels.
+
+### Your 3-Step Trajectory
+
+1. **Immediate (Stabilize & Decouple — V1.5 → V2.0):**
+* Purge every hardcoded hotel rule (`grand-bassin`, fixed room numbers) into a dynamic Setup Wizard & database configuration.
+* Move **all** business logic, double-booking locks, folio/payment math, and RBAC out of React (`storeReducer.js`) into a real **Local Hub API Server + Relational SQLite (WAL)** database.
+* Implement the exact **2025/2026 Algerian Fiscal Engine** (TTC inclusive breakdown + 3-tier cash *Droit de timbre* + mandatory check/transfer reference prompt).
+* Lock down **pilot proof** in 2–3 real hotels: survive Wi-Fi drops, power cuts, concurrent check-ins, and accountant audits with zero discrepancies.
+
+
+2. **The Next Level (Commercial Differentiation in Algeria — V2.5):**
+* **The "HELYS Box" Hardware-Software Bundle (Creative Edge):** Instead of fighting dirty, virus-ridden Windows 7 PCs at hotel receptions, offer an optional pre-configured mini-PC (e.g., Intel N100 fanless box, ~35,000–45,000 DA, running Linux + HELYS Hub + automated USB backup) that plugs straight into the hotel router. Reception PCs (even old Windows 7 machines!), housekeeping phones, and the manager's tablet simply open HELYS over local Wi-Fi. Instant enterprise reliability, zero OS headaches.
+* **Biometric ID & Passport MRZ OCR (Offline):** Using a cheap webcam or passport scanner with local offline OCR (Tesseract/MRZ parser) to auto-fill Algerian biometric ID cards and foreign passports during check-in. Cutting check-in from 4 minutes to 15 seconds—and auto-generating the 24h foreigner declaration—is a massive sales closer in Algeria.
+* **Accounting Exports:** 1-click journal exports formatted for **PC Compta** and **Sage** (standard across Algerian accountants) plus a ready-to-file **G50 tax summary** (TVA, Timbre sur état, Taxe de séjour).
+
+
+3. **Ecosystem Expansion (V3.0 — Only After 15+ Paying Hotels):**
+* **Hybrid OTA Bridge:** A tiny, stateless cloud relay that pushes availability/rates and pulls Booking.com / Airbnb / Expedia reservations down to the local Hub via an outbound-only encrypted tunnel. Hotel guest data remains on-premise.
+* **Local Integrations:** RFID door lock encoders (TTLock / Onity / VingCard), SATIM/CIB/Edahabia deposit links, and thermal POS link for the hotel restaurant.
+
+
+
+### Realistic Commercial Business Model for Algeria
+
+Pure "lifetime license with free forever support" kills software companies in Algeria because support calls drain your time. Use a **3-tier hybrid model**:
+
+* **HELYS Core (One-Time License):** 120,000 – 250,000 DA (tiered by room count: <25, 25–60, 60+ rooms), hardware-locked offline cryptographic license.
+* **Annual SLA & Compliance Pack (Optional after Year 1):** 25,000 – 45,000 DA/year (covers Loi de Finances tax updates, priority WhatsApp/remote support, version upgrades).
+* **Paid Add-Ons:** HELYS Box hardware, Restaurant POS module, Offline ID OCR, OTA Channel Bridge (small monthly fee justified by external API costs).
+
+---
+
+## 3. Recommended Tech Stack (HELYS V2 — Local-First Hub)
+
+The biggest architectural upgrade is shifting from **"Peer-to-Peer Electron Apps syncing JSON"** to **"One Local Hub Server + Thin Clients (Desktop & Mobile PWA)"**. This solves concurrency, security, mobile housekeeping, and Windows 7 compatibility in a single stroke.
+
+| Layer | Recommended Technology | Why It Fits HELYS & Algeria |
+| --- | --- | --- |
+| **Language** | **TypeScript (Full-Stack)** | Eliminates silent financial/rounding bugs; allows sharing exact validation schemas (**Zod**) between backend and frontend without learning a new language. |
+| **Local Hub Backend** | **Node.js 22 LTS + Fastify** | Ultra-fast, low RAM footprint, native JS/TS continuity from your current team. Runs cleanly as a Windows Service (Win10/11) or Linux systemd service (HELYS Box). |
+| **Database** | **SQLite 3 (WAL mode) via `better-sqlite3` + Drizzle ORM** | Zero DBA administration, single file to back up, true ACID transactions, handles 100+ concurrent LAN hotel requests easily. Pair with **SQLCipher** (AES-256) for ANPDP compliance.
+
+ |
+| **Real-Time LAN Sync** | **WebSockets (Socket.io / `@fastify/websocket`)** | Sub-50ms live updates across Reception, Housekeeping phones, and Owner tablets on hotel Wi-Fi. No polling, no JSON merge conflicts. |
+| **Frontend UI** | **React 19 + Vite + Tailwind CSS v4 + TanStack Query** | Keep your existing UI concepts and design system (ivory/sand/sage day mode, navy night mode, A+ font sizing), but move **all server state** to TanStack Query and keep only local UI state in Zustand. Full CSS logical properties (`ms-`, `pe-`) for flawless **Arabic RTL / French LTR**.
+
+ |
+| **Desktop Packaging** | **Tauri v2 (Win 10/11)** + **LAN Browser / PWA (Win 7 & Mobile)** | Tauri v2 produces a ~15 MB installer with a fraction of Electron's RAM usage on cheap hotel PCs. Legacy Windows 7 PCs and Android housekeeping phones simply access `[https://helys.local](https://helys.local)` via browser—killing the Electron 22 security trap without forcing hotels to buy new PCs. |
+| **Printing & PDFs** | **Playwright/Chromium Headless or PDFKit + ESC/POS** | Deterministic A4 invoices, police/foreigner sheets, and monthly tourism reports, plus direct 80mm thermal receipt printing for reception/restaurant. |
+| **Licensing & Security** | **Ed25519 Signed Offline License + Argon2id + JWT/HttpOnly** | Uncrackable offline license keys tied to Hub hardware fingerprint + hotel RC/NIF; enforces real server-side RBAC on every API route. |
+| **Optional OTA Relay** | **Stateless Cloud Relay (Node/Go on VPS) + Outbound Tunnel** | Only used if the hotel enables online channels. Hub opens an outbound TLS/WebSocket connection—**zero inbound firewall ports opened at the hotel**. |
+
+---
+
+## 4. Target System & Data Architecture
+
+### 4.1 Network & Deployment Topology (LAN-First, Internet-Optional)
+
+```text
+================================================================================
+                     HOTEL LOCAL NETWORK (100% OFFLINE CAPABLE)
+================================================================================
+  [VLAN 1: HOTEL OPS WIFI / ETHERNET]         (Isolated from Guest Wi-Fi!)
+  
+   +-------------------+   +-------------------+   +-------------------------+
+   | Reception PC #1   |   | Reception PC #2   |   | Housekeeping / Maint.   |
+   | (Tauri App / Win) |   | (Win7 Browser/PWA)|   | (Phones/Tablets - PWA)  |
+   +---------+---------+   +---------+---------+   +------------+------------+
+             |                       |                          |
+             +-----------+-----------+--------------------------+
+                         | HTTPS (Local TLS) + WebSockets (LAN)
+                         v
+       +-----------------------------------------------------------+
+       |           HELYS HUB (Main Reception PC or HELYS Box)      |
+       |  +-----------------------------------------------------+  |
+       |  | API Gateway (Fastify) + Auth/RBAC + Idempotency     |  |
+       |  +-----------------------------------------------------+  |
+       |  | Domain Services:                                    |  |
+       |  | [Booking Engine] [Folio & Taxes DZ] [Night Audit]   |  |
+       |  | [Housekeeping]   [Compliance/ANPDP] [Restaurant]    |  |
+       |  +-----------------------------------------------------+  |
+       |  | SQLite 3 (WAL + SQLCipher) | Immutable Audit Ledger |  |
+       |  +-----------------------------------------------------+  |
+       +-------------+-----------------------------+---------------+
+                     |                             |
+       (Auto 3-2-1 Local Backup)       (Optional Outbound-Only TLS Tunnel)
+                     v                             |
+       +---------------------------+               |  [INTERNET - OPTIONAL]
+       | Encrypted USB / Local NAS |               v
+       +---------------------------+   +-----------------------------------+
+                                       | HELYS Cloud Relay (Stateless)     |
+                                       | Only Avail/Rates <-> Bookings     |
+                                       | (Booking.com / Direct Web Engine) |
+                                       +-----------------------------------+
+
+```
+
+### 4.2 Core Relational Data Model (Why This Eliminates Financial Bugs)
+
+Never store reservations, stays, charges, and payments inside a single nested JSON object. Normalize into **strict relational tables** inside SQLite:
+
+* **Property & Inventory:** `hotels`, `floors`, `room_types`, `rooms` (with dynamic flags: `role` = `sellable | staff | depot | maintenance`, `custom_price_ttc`, `bedding_json`), `rate_plans`.
+* **CRM & Reservations:** `guests` (minimized PII per Loi 18-07/25-11), `corporate_accounts`, `reservations` (status state machine: `option -> confirmed -> checked_in -> checked_out | cancelled | no_show`), `room_allocations` (protected by a **database-level transaction lock** preventing overlapping date ranges for the same room).
+
+
+* **Financial Core (Strict Separation):**
+* `folios`: One or more billing accounts per stay/group.
+* `folio_lines`: Immutable line items (room nights, restaurant transfers, extras, discounts) storing exact `gross_ttc`, `net_ht`, `tva_rate`, `tva_amount`, `taxe_sejour`.
+* `payments`: Strictly real money received (`cash`, `cib_tpe`, `edahabia`, `cheque`, `virement`), with `payment_ref` (mandatory for check/wire), `timbre_amount`, and a unique **`idempotency_key` (UUID)** so a double-click or network retry can **never** record a payment twice. Corrections are recorded as negative reversal entries (`reversal_of_payment_id` + `reason`), never `DELETE`.
+* `invoices`: Sequential, gapless numbering (`FAC-2026-0001`), immutable PDF snapshot hash, reprint watermark tracking (`COPIE N° X`).
+* `cash_shifts`: Cashier opening float, expected cash, counted cash, variance justification, manager closure lock.
+
+
+* **Operations & Compliance:** `housekeeping_tasks`, `maintenance_tickets`, `complaints` (linked to physical official register page number until wilaya approval), `foreigner_declarations` (24h countdown deadline, status, filing proof reference), `audit_logs` (**append-only** `carnet automatisé des opérations` required by Loi 25-11: user, device, timestamp, entity, before/after diff, reason).
+
+
+
+### 4.3 Reliability & Disaster Recovery Design
+
+* **Double-Booking Prevention:** Room assignment runs inside `BEGIN IMMEDIATE` SQLite transactions checking `NOT EXISTS (overlapping active allocations)`. Even if two receptionists click "Confirm" at the exact same millisecond, one succeeds and the second gets an instant conflict alert.
+* **Offline Client Safeguard:** If a secondary PC loses hotel Wi-Fi, the UI displays an unmistakable red banner (**"Déconnecté du Hub — Mode lecture seule"**). It never fakes a confirmed booking or payment on a disconnected client.
+* **Automated 3-2-1 Local Backup:**
+1. Hourly incremental WAL backup to a separate local folder.
+2. Automatic nightly AES-256 encrypted snapshot to a plugged-in USB key or local NAS.
+3. Mandatory pre-migration backup before any software update + built-in **"Test Restore in Sandbox"** button so the manager can verify backups actually work.
+
+
+
+---
+
+## 5. Cahier des Charges — HELYS V2 (PMS Hôtelier Algérie)
+
+### 5.1 Présentation, Vision & Périmètre
+
+* **Nom du produit :** HELYS (Système de Gestion Hôtelière Local-First pour l'Algérie).
+* **Cible :** Hôtels indépendants (1 à 5 étoiles), résidences touristiques, maisons d'hôtes et hôtels d'affaires en Algérie (10 à 150 chambres).
+* **Proposition de valeur :** « Zéro papier opérationnel, zéro dépendance au cloud, 100 % conforme aux pratiques hôtelières et fiscales algériennes, fonctionnel sur le réseau Wi-Fi local même sans Internet. »
+* **Hors périmètre V2.0 (reporté en V3) :** Gestion de chaînes internationales multi-devises complexes, yield management par IA, envoi automatisé vers les services de sécurité (tant qu'aucune API officielle n'existe).
+
+
+
+### 5.2 Acteurs et Matrice RBAC (Appliquée Côté Serveur)
+
+Les autorisations sont contrôlées **à chaque requête API**, jamais uniquement par masquage d'interface :
+
+| Rôle | Réservations & Check-in | Chambres & Ménage | Caisse du Jour | CA Global, Bénéfices & Dépenses | Annulation / Correction Financière | Réglages & Audit |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Propriétaire / Admin** | Lecture / Écriture | Lecture / Écriture | Lecture / Clôture | **Complet** | **Oui (tracé)** | **Complet** |
+| **Gérant** | Lecture / Écriture | Lecture / Écriture | Lecture / Clôture | **Complet** | **Oui (tracé)** | Partiel (hors licence) |
+| **Comptable** | Lecture | Lecture | Lecture / Exports | **Complet + Taxes** | Lecture seule | Export Audit / G50 |
+| **Réceptionniste** | Lecture / Écriture | Lecture / Statuts | **Son quart uniquement** | **Interdit** | Demande au gérant | Interdit |
+| **Housekeeping** | Aucun (noms masqués) | **Tâches ménage** | Interdit | Interdit | Interdit | Interdit |
+| **Maintenance** | Aucun | **Tickets & HS** | Interdit | Interdit | Interdit | Interdit |
+| **Restaurant** | Transfert chambre (contrôlé) | Aucun | **Caisse Resto séparée** | Interdit | Demande au gérant | Interdit |
+
+### 5.3 Exigences Fonctionnelles Détaillées (Modules M1 à M9)
+
+* **M1 — Onboarding & Inventaire 100 % Dynamique**
+* Assistant de première installation exécuté une seule fois (persisté en base, jamais réinitialisé au redémarrage).
+* Configuration libre : nom, logo, classement étoiles, RC, NIF, NIS, AI, adresse, étages, types de chambres, numéros, literie, chambres non-vendables (personnel, dépôt, maintenance) et surcharges tarifaires par chambre.
+* Mode « Formation / Démo » isolé dans une base SQLite séparée pour former le personnel sans polluer la production.
+
+
+* **M2 — Planning Visuel & Moteur de Réservation**
+* Planning matriciel (chambres × jours) avec drag & drop, filtres par étage/type/statut, recherche instantanée globale (nom, téléphone, chambre, n° facture).
+* Gestion des réservations individuelles, familles/groupes (folio maître ou séparé) et comptes entreprises (tarifs négociés, facturation différée).
+* Règle stricte anti-double vente verrouillée au niveau transactionnel.
+* Centre de notifications temps réel (arrivées du jour, retards, départs imminents) avec dédoublonnage et acquittement.
+
+
+* **M3 — Dossier Séjour, Check-in & Check-out**
+* Séparation stricte entre **Réservation**, **Arrivée (Check-in)** et **Paiement** (un check-in ne crée jamais automatiquement un encaissement).
+* Check-list d'arrivée guidée, gestion des co-occupants, historique des transferts de chambre avec motif.
+* Option V2.5 : lecture optique offline (OCR MRZ) des passeports et CNI biométriques algériennes.
+
+
+* **M4 — Folio, Facturation & Moteur Fiscal Algérien (2026)**
+* **Prix TTC inclusif :** Saisie des prix en TTC ; décomposition automatique HT / TVA (taux paramétrable par hôtel, ex. 9 % ou 19 %) / Taxe de séjour sans jamais sur-taxer le TTC.
+* **Droit de timbre (LF 2025 / Code du timbre 2026) :** Calcul automatique exclusivement pour les paiements en espèces selon les tranches légales (**1 %** de 300 à 30 000 DA ; **1,5 %** de 30 000 à 100 000 DA ; **2 %** au-delà de 100 000 DA ; min. 5 DA). Exonération automatique pour CIB/Edahabia/TPE, chèque et virement (avec saisie obligatoire de la référence bancaire sur le reçu pour éviter l'amende de 2 000 DA).
+* **Documents conformes (Décret 05-468 & Loi 99-01 Art. 59) :** Numérotation chronologique inaltérable, mentions légales obligatoires (RC, NIF, NIS, AI, classement), distinction claire entre Reçu d'acompte et Facture définitive, mention « DUPLICATA / COPIE » lors des réimpressions.
+
+
+
+
+* **M5 — Caisse, Encaissements & Clôture Journalière (Night Audit)**
+* Caisse basée uniquement sur les **encaissements réels** (distinction nette : Chiffre d'affaires gagné vs. Montant encaissé vs. Solde dû).
+* Paiements partiels, acomptes, remboursements et contrepassations tracés par utilisateur et motif (aucune suppression silencieuse).
+* Clôture de quart (shift) avec comptage physique, calcul automatique d'écart et verrouillage ; réouverture réservée au Gérant/Admin avec journalisation.
+
+
+* **M6 — Conformité Réglementaire Algérienne**
+* **Déclaration Étrangers (Loi 08-11 Art. 29) :** Détection automatique à la nationalité, alerte compte à rebours **24 heures**, génération de la fiche/liste imprimable, enregistrement de la preuve de dépôt (date, heure, commissariat/gendarmerie/commune, référence).
+
+
+* **Statistiques Touristiques (Loi 99-01 Art. 58) :** Génération automatique en 1 clic de l'état mensuel par nationalité, nuitées et arrivées prêt à transmettre à la Direction du Tourisme de wilaya.
+
+
+* **Registre des Réclamations (Loi 99-01 Art. 67) :** Suivi numérique complet (catégorie, service, délai, réponse), avec champ de liaison vers le registre papier coté et paraphé tant qu'une autorisation écrite de la wilaya n'est pas obtenue.
+
+
+* **Protection des Données (Loi 18-07 / 25-11 ANPDP) :** Carnet automatisé immuable des accès/modifications, minimisation des champs, durée de rétention paramétrable et export anonymisé des logs techniques.
+
+
+
+
+* **M7 — Opérations Terrain : Housekeeping & Maintenance (PWA Mobile LAN)**
+* Interface mobile ultra-simple sur le Wi-Fi local (sans Internet) pour les femmes de chambre et techniciens.
+* Cycle d'état des chambres : `Sale -> En cours -> Nettoyée -> Inspectée / Prête` ou `Hors Service (HS)` (qui retire immédiatement la chambre de l'inventaire vendable).
+* Tickets de maintenance avec priorité, assignation et historique des pannes par chambre.
+
+
+* **M8 — Module Restaurant Découplé**
+* Prise de commande et caisse restaurant strictement séparée de la caisse réception.
+* Transfert contrôlé d'une note restaurant vers le folio d'une chambre occupée (validation par code PIN/serveur, traçabilité sur les deux caisses).
+
+
+* **M9 — Pilotage Propriétaire & Exports Comptables**
+* Tableau de bord direction : Taux d'occupation (TO), ADR, RevPAR (excluant les chambres HS), encaissements par mode, impayés clients/entreprises, dépenses fixes & variables, bénéfice net transparent.
+* Exports locaux PDF, CSV, XLSX + ponts d'export comptable (**PC Compta / Sage**) et récapitulatif mensuel **G50** (TVA collectée + Droit de timbre sur état).
+
+
+
+### 5.4 Exigences Non-Fonctionnelles (NFR)
+
+* **Continuité & Résilience :** 100 % des opérations hôtelières fonctionnelles sans accès Internet. Reprise propre après coupure électrique (SQLite WAL résistant aux crashs).
+* **Performance :** Temps de réponse API LAN < 100 ms ; recherche client/réservation < 150 ms sur une base de 50 000 séjours ; fonctionnement fluide sur un PC réception modeste (4 Go RAM).
+* **Langues & Ergonomie :** Bilinguisme intégral **Français / Arabe** avec bascule RTL/LTR complète (y compris sur les factures et reçus PDF), police A+ lisible par défaut, thèmes Jour/Nuit conservés.
+
+
+* **Sécurité :** Mots de passe hachés (Argon2id), verrouillage automatique de session après inactivité réglable, base chiffrée (SQLCipher), aucun port ouvert vers Internet, licence signée hors-ligne (Ed25519).
+* **Sauvegarde & PRA :** RPO ≤ 1 heure (sauvegarde locale automatique), RTO ≤ 15 minutes (restauration guidée testée sur bac à sable).
+
+### 5.5 Plan d'Exécution Réaliste (12 Mois)
+
+| Phase | Horizon | Livrables Clés | Critère de Validation ("Go / No-Go") |
+| --- | --- | --- | --- |
+| **Phase 1 — Refonte Cœur V2** | Mois 1–3 | Backend Fastify + SQLite WAL + schéma normalisé + RBAC serveur + Fiscalité DZ 2026 + suppression totale du hardcoding `grand-bassin`. | 100 % des tests de concurrence (double booking, double paiement), coupure Wi-Fi, et calculs fiscaux réussis. |
+| **Phase 2 — Pilote Terrain** | Mois 4–6 | Déploiement Tauri + PWA Mobile LAN + sauvegardes auto USB dans **2 hôtels pilotes** (1 petit 15–25 ch., 1 moyen 50+ ch.). | 30 jours consécutifs sans cahier parallèle interne, zéro écart de caisse, validation comptable (G50/factures). |
+| **Phase 3 — Produit Commercial** | Mois 7–9 | Packaging installateur 1-clic, système de licence Ed25519, offre **HELYS Box**, exports PC Compta/Sage, OCR CNI/Passeport offline, kit formation vidéo. | Installation complète d'un nouvel hôtel en moins d'une demi-journée ; 10 premiers clients payants signés. |
+| **Phase 4 — Extensions V3** | Mois 10–12 | Relais Cloud optionnel pour 1er Channel Manager (Booking.com), liens de paiement CIB/Edahabia, connecteur serrures RFID. | Synchronisation OTA idempotente vérifiée sans jamais migrer la base clients hors de l'hôtel. |
+
+---
+
+Would you like to start executing Phase 1 right away by designing the **exact SQLite relational schema (SQL/Drizzle)** and **API contract** to replace `storeReducer.js`, or would you prefer to generate a formal **client-ready PDF/DOCX Cahier des Charges** in French from this blueprint?

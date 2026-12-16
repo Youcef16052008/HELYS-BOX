@@ -1,0 +1,72 @@
+/* ==========================================================================
+   HELYS CHANTIER 2 — RESPONSIVE, RTL TYPOGRAPHY & TOP-NAV COMPACT OVERRIDES
+   ========================================================================== */
+
+.hc-mobile-only { display: none; }
+.hc-desktop-only { display: flex; }
+
+.hc-mobile-bottom-nav {
+  display: none;
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  height: 58px;
+  background: var(--hc-bg-surface);
+  border-top: 1px solid var(--hc-border);
+  z-index: 40;
+  padding-inline: 6px;
+  align-items: center;
+  justify-content: space-around;
+}
+
+/* Preserve connected Arabic cursive ligatures (no Latin letter-spacing) */
+html[dir='rtl'] .hc-sb-group,
+html[dir='rtl'] .hc-bdate,
+html[dir='rtl'] .hc-desk-footer {
+  font-family: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
+  letter-spacing: 0;
+}
+
+/* Executive Top-Nav compact utilities so all authorized modules fit without clipping */
+.hc-topbar.topnav-bar {
+  height: 56px;
+  padding-inline: 16px;
+  gap: 8px;
+}
+.hc-topbar.topnav-bar .hc-topnav-links .hc-nav-item {
+  padding-inline: 8px;
+  font-size: 0.84rem;
+}
+.hc-topbar.topnav-bar .hc-search-pill {
+  min-width: 0;
+  padding-inline: 8px;
+}
+.hc-topbar.topnav-bar .hc-search-label,
+.hc-topbar.topnav-bar .hc-status-label,
+.hc-topbar.topnav-bar .hc-bdate-prefix {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .hc-desktop-only { display: none !important; }
+  .hc-mobile-only { display: inline-flex; }
+  .hc-frame.dock-frame { padding: 0; gap: 0; }
+  .hc-main-col.dock-canvas { border-radius: 0; border: none; box-shadow: none; }
+  .hc-topbar { padding-inline: 10px; gap: 6px; }
+  .hc-tb-group { gap: 6px; }
+  .hc-search-pill { min-width: 0; padding-inline: 8px; }
+  .hc-search-label,
+  .hc-bdate-prefix,
+  .hc-status-label,
+  .hc-profile-meta { display: none; }
+  .hc-workspace { padding-bottom: 76px; }
+  .hc-mobile-bottom-nav { display: flex; }
+  .hc-desk-footer { bottom: 58px; }
+}
+
+@media (max-width: 640px) {
+  .hc-topbar .hc-bdate,
+  .hc-topbar .hc-kbd { display: none; }
+  .hc-topbar .hc-prop-name { max-width: 112px; }
+  .hc-topbar .hc-pill { padding-inline: 7px; gap: 5px; }
+}

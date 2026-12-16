@@ -1,0 +1,340 @@
+/* ==========================================================================
+   HELYS — OBSIDIAN PRECISION PRO: TOKENS, STAGE & PILLAR CARDS
+   Dark (Obsidian) & Light (Alabaster) — WCAG AA+ contrast verified
+   ========================================================================== */
+
+.helys-auth-root {
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --font-sans: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --emerald: #10B981;
+  --emerald-text: #34D399;
+  --emerald-soft: rgba(16, 185, 129, 0.14);
+  --amber: #F59E0B;
+  --red: #EF4444;
+  --theme-dur: 360ms;
+
+  position: relative;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  background: var(--bg-base);
+  color: var(--text-primary);
+  overflow-x: hidden;
+  transition: background-color var(--theme-dur) var(--ease-smooth), color var(--theme-dur) var(--ease-smooth);
+}
+
+.helys-auth-root[data-theme="dark"] {
+  --bg-base: #07090D;
+  --scrim-left: rgba(7, 9, 13, 0.64);
+  --scrim-mid: rgba(7, 9, 13, 0.78);
+  --scrim-right: rgba(7, 9, 13, 0.88);
+  --vignette: rgba(4, 6, 10, 0.58);
+  --text-primary: #F8FAFC;
+  --text-secondary: rgba(248, 250, 252, 0.78);
+  --text-muted: rgba(248, 250, 252, 0.62);
+  --surface-panel: rgba(13, 16, 23, 0.66);
+  --surface-panel-hover: rgba(18, 22, 32, 0.82);
+  --surface-card: rgba(11, 14, 20, 0.86);
+  --surface-drawer: rgba(11, 14, 20, 0.96);
+  --surface-control: rgba(13, 16, 23, 0.72);
+  --surface-input: rgba(255, 255, 255, 0.05);
+  --surface-input-focus: rgba(255, 255, 255, 0.09);
+  --surface-seg: rgba(255, 255, 255, 0.06);
+  --surface-seg-thumb: rgba(255, 255, 255, 0.16);
+  --surface-key: rgba(255, 255, 255, 0.05);
+  --surface-key-hover: rgba(255, 255, 255, 0.11);
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --border-top-highlight: rgba(255, 255, 255, 0.16);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-focus: rgba(248, 250, 252, 0.65);
+  --sheen: rgba(255, 255, 255, 0.06);
+  --cta-bg: #F8FAFC;
+  --cta-text: #07090D;
+  --cta-hover: #E2E8F0;
+  --card-shadow: 0 32px 80px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --drawer-backdrop: rgba(4, 6, 10, 0.64);
+  --select-option-bg: #0D1017;
+  --emerald-text: #34D399;
+  --error-bg: rgba(239, 68, 68, 0.14);
+  --error-border: rgba(248, 113, 113, 0.42);
+  --error-text: #FECACA;
+}
+
+.helys-auth-root[data-theme="light"] {
+  --bg-base: #F6F7F9;
+  --scrim-left: rgba(246, 247, 249, 0.66);
+  --scrim-mid: rgba(247, 248, 250, 0.80);
+  --scrim-right: rgba(248, 249, 251, 0.90);
+  --vignette: rgba(15, 23, 42, 0.06);
+  --text-primary: #0B1220;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+  --surface-panel: rgba(255, 255, 255, 0.82);
+  --surface-panel-hover: rgba(255, 255, 255, 0.95);
+  --surface-card: rgba(255, 255, 255, 0.92);
+  --surface-drawer: rgba(255, 255, 255, 0.97);
+  --surface-control: rgba(255, 255, 255, 0.84);
+  --surface-input: rgba(15, 23, 42, 0.035);
+  --surface-input-focus: #FFFFFF;
+  --surface-seg: rgba(15, 23, 42, 0.06);
+  --surface-seg-thumb: #FFFFFF;
+  --surface-key: rgba(15, 23, 42, 0.035);
+  --surface-key-hover: rgba(15, 23, 42, 0.085);
+  --border-hairline: rgba(15, 23, 42, 0.11);
+  --border-top-highlight: rgba(255, 255, 255, 0.96);
+  --border-strong: rgba(15, 23, 42, 0.22);
+  --border-focus: rgba(11, 18, 32, 0.62);
+  --sheen: rgba(15, 23, 42, 0.05);
+  --cta-bg: #0B1220;
+  --cta-text: #FFFFFF;
+  --cta-hover: #1E293B;
+  --card-shadow: 0 24px 64px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --panel-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --drawer-backdrop: rgba(15, 23, 42, 0.30);
+  --select-option-bg: #FFFFFF;
+  --emerald-text: #047857;
+  --emerald-soft: rgba(5, 150, 105, 0.12);
+  --error-bg: rgba(220, 38, 38, 0.08);
+  --error-border: rgba(220, 38, 38, 0.28);
+  --error-text: #991B1B;
+}
+
+.helys-auth-root button:focus-visible,
+.helys-auth-root input:focus-visible,
+.helys-auth-root select:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .helys-auth-root,
+  .helys-auth-root *,
+  .helys-auth-root *::before,
+  .helys-auth-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.op-bg-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(135deg, #0D131F 0%, #1B2434 50%, #090C12 100%);
+}
+.helys-auth-root[data-theme="light"] .op-bg-stage {
+  background: linear-gradient(135deg, #DCE3EE 0%, #EDF1F7 50%, #D4DCE8 100%);
+}
+.op-bg-intro {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: scale(1.04);
+  animation: opBgSettle 1.4s var(--ease-spring) forwards;
+}
+@keyframes opBgSettle {
+  to { opacity: 1; transform: scale(1); }
+}
+.op-bg-slide {
+  position: absolute;
+  inset: -3%;
+  width: 106%;
+  height: 106%;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transform: scale(1.05) translate3d(0, 0, 0);
+  transition: opacity 1.4s ease-in-out;
+  will-change: opacity, transform;
+}
+.op-bg-slide.active {
+  opacity: 1;
+  animation: opArchitecturalPan 28s ease-out forwards;
+}
+@keyframes opArchitecturalPan {
+  0% { transform: scale(1.05) translate3d(0, 0, 0); }
+  100% { transform: scale(1.00) translate3d(-1.4%, -0.5%, 0); }
+}
+.op-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, var(--scrim-left) 0%, var(--scrim-mid) 52%, var(--scrim-right) 100%),
+    radial-gradient(ellipse 90% 85% at 50% 50%, transparent 45%, var(--vignette) 100%);
+  transition: background var(--theme-dur) var(--ease-smooth);
+}
+
+.op-shell {
+  position: relative;
+  z-index: 10;
+  min-height: 100dvh;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px 40px 32px;
+  display: flex;
+  flex-direction: column;
+}
+.op-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: opFadeUp 0.7s var(--ease-spring) 0.05s forwards;
+}
+@keyframes opFadeUp {
+  to { opacity: 1; transform: translateY(0); }
+}
+.op-top-controls { display: flex; align-items: center; gap: 8px; }
+.op-control-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--surface-control);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-hairline);
+}
+.op-pill-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  transition: background 0.22s var(--ease-spring), color 0.2s ease, transform 0.15s var(--ease-spring);
+}
+.op-pill-btn:hover { color: var(--text-primary); }
+.op-pill-btn:active { transform: scale(0.95); }
+.op-pill-btn.active { background: var(--cta-bg); color: var(--cta-text); }
+.op-theme-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-control);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--border-hairline);
+  display: grid;
+  place-items: center;
+  color: var(--text-primary);
+  overflow: hidden;
+  transition: border-color 0.2s ease, transform 0.16s var(--ease-spring), background var(--theme-dur) var(--ease-smooth);
+}
+.op-theme-btn:hover { border-color: var(--border-strong); }
+.op-theme-btn:active { transform: scale(0.94); }
+.op-theme-icon { position: absolute; transition: transform 0.42s var(--ease-spring), opacity 0.28s ease; }
+.helys-auth-root[data-theme="dark"] .op-icon-sun { opacity: 1; transform: rotate(0deg) scale(1); }
+.helys-auth-root[data-theme="dark"] .op-icon-moon { opacity: 0; transform: rotate(-70deg) scale(0.5); }
+.helys-auth-root[data-theme="light"] .op-icon-sun { opacity: 0; transform: rotate(70deg) scale(0.5); }
+.helys-auth-root[data-theme="light"] .op-icon-moon { opacity: 1; transform: rotate(0deg) scale(1); }
+
+.op-stage {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 56%) minmax(0, 44%);
+  align-items: center;
+  gap: 48px;
+  padding: 32px 0 16px;
+}
+.op-left-zone {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 32px;
+  padding-top: 48px;
+  max-width: 660px;
+}
+.op-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  opacity: 0;
+  transform: translateY(14px);
+  animation: opFadeUp 0.75s var(--ease-spring) 0.14s forwards;
+}
+.op-hero-title {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.2vw, 44px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  max-width: 17ch;
+  text-wrap: balance;
+}
+.op-hero-sub { font-size: 15px; line-height: 1.5; color: var(--text-secondary); max-width: 48ch; }
+.op-pillars-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.op-pillar-card {
+  position: relative;
+  text-align: left;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--surface-panel);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid var(--border-hairline);
+  border-top-color: var(--border-top-highlight);
+  box-shadow: var(--panel-shadow);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(14px);
+  animation: opFadeUp 0.65s var(--ease-spring) forwards;
+  transition: transform 0.26s var(--ease-spring), background var(--theme-dur) var(--ease-smooth), border-color 0.22s ease;
+}
+.op-pillar-card:nth-child(1) { animation-delay: 0.20s; }
+.op-pillar-card:nth-child(2) { animation-delay: 0.26s; }
+.op-pillar-card:nth-child(3) { animation-delay: 0.32s; }
+.op-pillar-card:nth-child(4) { animation-delay: 0.38s; }
+.op-pillar-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--sheen), transparent 70%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+.op-pillar-card:hover::before { opacity: 1; }
+.op-pillar-card:hover { transform: translateY(-2px); background: var(--surface-panel-hover); border-color: var(--border-strong); }
+.op-pillar-card:active { transform: scale(0.985); }
+.op-pillar-top { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 10px; }
+.op-pillar-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-hairline);
+  display: grid;
+  place-items: center;
+  color: var(--text-primary);
+}
+.op-pillar-title { font-family: var(--font-display); font-size: 14px; font-weight: 600; letter-spacing: -0.015em; color: var(--text-primary); }
+.op-pillar-summary { font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+.op-pillar-link {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  opacity: 0.88;
+  transition: opacity 0.2s ease, gap 0.24s var(--ease-spring);
+}
+.op-pillar-card:hover .op-pillar-link { opacity: 1; gap: 9px; }

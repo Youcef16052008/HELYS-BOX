@@ -1,0 +1,67 @@
+import { Router } from 'express';
+import type { DatabaseSync } from 'node:sqlite';
+import type { ActorContext } from '../../core/operations/types.ts';
+import {
+  createAuthAndInventoryRouter,
+  createSessionSigner,
+} from './auth-and-inventory-router.ts';
+import { createOperationsRouter } from './operations-router.ts';
+import { createLedgerRouter } from './ledger-router.ts';
+import { createNightAuditRouter } from './night-audit-router.ts';
+import { createUserPreferencesRouter } from './user-preferences-router.ts';
+import { createOnboardingRouter } from './onboarding-router.ts';
+import { createDashboardRouter } from './dashboard-router.ts';
+import { createMorningBriefRouter } from './morning-brief-router.ts';
+import { createStaffRouter } from './staff-router.ts';
+import { createPoliceRouter } from './police-router.ts';
+
+export interface CoreV2ApiOptions {
+  readonly sessionSecret?: string;
+}
+
+export interface HelysApiBundle {
+  readonly v2Router: Router;
+  readonly apiAliasRouter: Router;
+  readonly signer: ReturnType<typeof createSessionSigner>;
+}
+
+/**
+ * Assemble l'API unifiée Helys Core V2 (Auth, Onboarding multi-hôtels, Dashboard KPI,
+ * Inventaire, Front Desk, Housekeeping, Grand-Livre REA, Caisse aveugle, Facturation PDF,
+ * Night Audit & Rapports). Aucune route ni dépendance Qodra Flow.
+ */
+export function createHelysApiBundle(db: DatabaseSync, options?: CoreV2ApiOptions): HelysApiBundle {
+  const v2Router = Router();
+  const apiAliasRouter = Router();
+  const signer = createSessionSigner(options?.sessionSecret);
+
+  const resolveActor = (req: Parameters<typeof signer.extractFromRequest>[0]): ActorContext | null => {
+    const payload = signer.extractFromRequest(req);
+    if (!payload) return null;
+    return { userId: payload.userId, role: payload.role };
+  };
+
+  const onboardingRouter = createOnboardingRouter(db, signer);
+  const dashboardRouter = createDashboardRouter(db, signer);
+
+  v2Router.use(createAuthAndInventoryRouter(db, signer));
+  v2Router.use(createUserPreferencesRouter(db, signer));
+  v2Router.use(createStaffRouter(db, signer));
+  v2Router.use(onboardingRouter);
+  v2Router.use(dashboardRouter);
+  v2Router.use(createMorningBriefRouter(db, signer));
+  v2Router.use(createOperationsRouter(db, { resolveActor }));
+  v2Router.use(createPoliceRouter(db, signer));
+  v2Router.use(createLedgerRouter(db, { resolveActor }));
+  v2Router.use(createNightAuditRouter(db, { resolveActor }));
+
+  // Aliases directs /api/onboarding/complete et /api/dashboard/summary partageant le même signer
+  apiAliasRouter.use(onboardingRouter);
+  apiAliasRouter.use(dashboardRouter);
+
+  return { v2Router, apiAliasRouter, signer };
+}
+
+export function createCoreV2ApiRouter(db: DatabaseSync, options?: CoreV2ApiOptions): Router {
+  return createHelysApiBundle(db, options).v2Router;
+}

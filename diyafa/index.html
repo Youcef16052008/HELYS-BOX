@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=helys2" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07090D" />
+    <meta name="description" content="HELYS — logiciel de gestion hôtelière (PMS) sécurisé et audité : Front Desk, Inventaire, Folios REA, Caisse aveugle et Night Audit." />
+    <meta property="og:title" content="HELYS PMS" />
+    <meta property="og:description" content="HELYS — logiciel de gestion hôtelière (PMS) sécurisé et audité" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <title>HELYS PMS</title>
+    <script>
+      (function () {
+        try {
+          var raw = window.localStorage.getItem('helys_ui_prefs_active');
+          if (!raw) return;
+          var p = JSON.parse(raw);
+          var root = document.documentElement;
+          var theme = p && p.theme === 'system'
+            ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+            : (p && (p.theme === 'light' || p.theme === 'dark') ? p.theme : 'dark');
+          var layout = p && typeof p.layout === 'string' ? p.layout : 'classic';
+          var locale = p && (p.locale === 'ar' || p.locale === 'en' || p.locale === 'fr') ? p.locale : 'fr';
+          var textSize = p && (p.textSize === 'comfort' || p.textSize === 'large' || p.textSize === 'standard') ? p.textSize : 'standard';
+          var density = p && (p.density === 'compact' || p.density === 'standard') ? p.density : 'standard';
+          root.dataset.theme = theme;
+          root.dataset.layout = layout;
+          root.dataset.textSize = textSize;
+          root.dataset.density = density;
+          root.lang = locale;
+          root.dir = locale === 'ar' ? 'rtl' : 'ltr';
+        } catch (_e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
