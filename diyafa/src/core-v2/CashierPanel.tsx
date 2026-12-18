@@ -90,25 +90,25 @@ export function CashierPanel({
       setOperatorPin('');
       const msg =
         closed.blindMode || closed.varianceMinor === undefined || closed.varianceMinor === null
-          ? 'Caisse clôturée en mode aveugle · Écart transmis à la direction.'
-          : `Caisse clôturée · Écart : ${formatDzd(closed.varianceMinor, currencyCode)}`;
+          ? 'Caisse clÃ´turÃ©e en mode aveugle Â· Ã‰cart transmis Ã  la direction.'
+          : `Caisse clÃ´turÃ©e Â· Ã‰cart : ${formatDzd(closed.varianceMinor, currencyCode)}`;
       onNotify('ok', msg);
       onUpdated();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur clôture caisse.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur clÃ´ture caisse.');
     }
   }
 
   return (
     <aside className="xl:col-span-4 space-y-4">
-      <section className="p-5 bg-white border border-slate-200 rounded-xl space-y-4">
+      <section className="p-5 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl space-y-4">
         <div className="flex items-center justify-between">
-          <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-2">
+          <h3 className="font-display text-sm font-semibold text-[var(--hc-text-1)] flex items-center gap-2">
             <Receipt className="w-4 h-4 text-teal-700" />
             Session de caisse
           </h3>
           <span className="text-xs font-medium text-slate-500">
-            {cashier ? `Poste #${cashier.id}` : 'Fermée'}
+            {cashier ? `Poste #${cashier.id}` : 'FermÃ©e'}
           </span>
         </div>
 
@@ -116,13 +116,13 @@ export function CashierPanel({
           canWrite ? (
             <form onSubmit={handleOpenCashier} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Fond de caisse (DZD)</label>
+                <label className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">Fond de caisse (DZD)</label>
                 <input
                   type="number"
                   min={0}
                   value={floatDzd}
                   onChange={(e) => setFloatDzd(e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm font-mono-num"
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num"
                 />
               </div>
               <button
@@ -137,10 +137,10 @@ export function CashierPanel({
           )
         ) : (
           <div className="space-y-3">
-            <div className="text-xs text-slate-600 space-y-1.5">
+            <div className="text-xs text-[var(--hc-text-2)] space-y-1.5">
               <div className="flex justify-between">
                 <span>Fond initial</span>
-                <span className="font-mono-num font-medium text-slate-900">
+                <span className="font-mono-num font-medium text-[var(--hc-text-1)]">
                   {formatDzd(cashier.openingFloatMinor, currencyCode)}
                 </span>
               </div>
@@ -148,14 +148,14 @@ export function CashierPanel({
                 <div className="flex items-center justify-between text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
                   <span className="inline-flex items-center gap-1.5 font-medium">
                     <Lock className="w-3.5 h-3.5" />
-                    Clôture aveugle active
+                    ClÃ´ture aveugle active
                   </span>
-                  <span className="text-[11px]">Théorique masqué</span>
+                  <span className="text-[11px]">ThÃ©orique masquÃ©</span>
                 </div>
               ) : (
                 <div className="flex justify-between">
-                  <span>Attendu théorique</span>
-                  <span className="font-mono-num font-semibold text-slate-900">
+                  <span>Attendu thÃ©orique</span>
+                  <span className="font-mono-num font-semibold text-[var(--hc-text-1)]">
                     {formatDzd(cashier.expectedDropMinor ?? 0, currencyCode)}
                   </span>
                 </div>
@@ -164,8 +164,8 @@ export function CashierPanel({
 
             {canWrite && (
               <form onSubmit={handleCloseCashier} className="pt-3 border-t border-slate-100 space-y-2.5">
-                <label className="block text-xs font-medium text-slate-700">
-                  Espèces comptées physiquement (DZD)
+                <label className="block text-xs font-medium text-[var(--hc-text-2)]">
+                  EspÃ¨ces comptÃ©es physiquement (DZD)
                 </label>
                 <input
                   type="number"
@@ -174,13 +174,13 @@ export function CashierPanel({
                   required
                   value={actualDropDzd}
                   onChange={(e) => setActualDropDzd(e.target.value)}
-                  placeholder="Comptage tiroir espèces"
-                  className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm font-mono-num"
+                  placeholder="Comptage tiroir espÃ¨ces"
+                  className="w-full h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num"
                 />
                 {userRole === 'RECEPTION' && (
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
-                      PIN opérateur (4 chiffres)
+                    <label className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                      PIN opÃ©rateur (4 chiffres)
                     </label>
                     <input
                       type="password"
@@ -189,8 +189,8 @@ export function CashierPanel({
                       required
                       value={operatorPin}
                       onChange={(e) => setOperatorPin(e.target.value)}
-                      placeholder="••••"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm font-mono-num tracking-widest"
+                      placeholder="â€¢â€¢â€¢â€¢"
+                      className="w-full h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num tracking-widest"
                     />
                   </div>
                 )}
@@ -198,7 +198,7 @@ export function CashierPanel({
                   type="submit"
                   className="w-full h-9 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-medium"
                 >
-                  Clôturer la caisse
+                  ClÃ´turer la caisse
                 </button>
               </form>
             )}
@@ -207,9 +207,9 @@ export function CashierPanel({
       </section>
 
       {!isBlind && recentShifts.filter((s) => s.status === 'CLOSED').length > 0 && (
-        <section className="p-5 bg-white border border-slate-200 rounded-xl space-y-3">
-          <h3 className="font-display text-sm font-semibold text-slate-900">
-            Contrôle des clôtures (Direction)
+        <section className="p-5 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl space-y-3">
+          <h3 className="font-display text-sm font-semibold text-[var(--hc-text-1)]">
+            ContrÃ´le des clÃ´tures (Direction)
           </h3>
           <div className="divide-y divide-slate-100 text-xs">
             {recentShifts
@@ -220,8 +220,8 @@ export function CashierPanel({
                 const hasAlert = Math.abs(variance) >= 100;
                 return (
                   <div key={s.id} className="py-2 space-y-0.5">
-                    <div className="flex items-center justify-between font-medium text-slate-900">
-                      <span>Poste #{s.id} · {s.businessDate}</span>
+                    <div className="flex items-center justify-between font-medium text-[var(--hc-text-1)]">
+                      <span>Poste #{s.id} Â· {s.businessDate}</span>
                       <span
                         className={`font-mono-num inline-flex items-center gap-1 ${
                           hasAlert ? 'text-rose-700 font-semibold' : 'text-emerald-700'
@@ -233,7 +233,7 @@ export function CashierPanel({
                     </div>
                     <div className="flex justify-between text-[11px] text-slate-500 font-mono-num">
                       <span>Attendu {formatDzd(s.expectedDropMinor ?? 0, currencyCode)}</span>
-                      <span>Déclaré {formatDzd(s.actualDropMinor ?? 0, currencyCode)}</span>
+                      <span>DÃ©clarÃ© {formatDzd(s.actualDropMinor ?? 0, currencyCode)}</span>
                     </div>
                   </div>
                 );
@@ -242,21 +242,21 @@ export function CashierPanel({
         </section>
       )}
 
-      <section className="p-5 bg-white border border-slate-200 rounded-xl space-y-3">
-        <h3 className="font-display text-sm font-semibold text-slate-900">
+      <section className="p-5 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl space-y-3">
+        <h3 className="font-display text-sm font-semibold text-[var(--hc-text-1)]">
           {userRole === 'RECEPTION' ? 'Encaissements de mon poste actif' : 'Derniers encaissements du jour'}
         </h3>
         {recentPayments.length === 0 ? (
-          <p className="text-xs text-slate-500">Aucun encaissement enregistré sur la session.</p>
+          <p className="text-xs text-slate-500">Aucun encaissement enregistrÃ© sur la session.</p>
         ) : (
           <div className="divide-y divide-slate-100 text-xs">
             {recentPayments.map((p) => (
               <div key={p.id} className="py-2 flex items-center justify-between">
                 <div>
-                  <div className="font-medium text-slate-900">{p.paymentLabel}</div>
+                  <div className="font-medium text-[var(--hc-text-1)]">{p.paymentLabel}</div>
                   <div className="text-slate-500">
                     {p.entryType}
-                    {p.reference ? ` · ${p.reference}` : ''}
+                    {p.reference ? ` Â· ${p.reference}` : ''}
                   </div>
                 </div>
                 <div className="font-mono-num font-semibold text-emerald-700">

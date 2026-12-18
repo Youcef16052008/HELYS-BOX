@@ -1,0 +1,15 @@
+# Mode Local-First Box (LAN hotel sans port entrant Internet)
+# Compatible certificat interne LAN ou challenge DNS-01 sur *.local.helys.dz
+{$HELYS_DOMAIN:hotel.local.helys.dz} {
+	tls internal
+	encode gzip zstd
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	reverse_proxy helys-app:3000
+}

@@ -33,6 +33,8 @@ export interface RunNightAuditInput {
 
 export interface RunNightAuditResult extends NightAuditRunRecord {
   readonly autoBackup?: WalSafeBackupResult | null;
+  /** Différent de null si le backup automatique a échoué après la validation de l'audit. */
+  readonly backupError?: string | null;
 }
 
 /**
@@ -44,6 +46,8 @@ export function runAtomicNightAudit(
   input: RunNightAuditInput
 ): RunNightAuditResult {
   const propertyId = input.propertyId ?? 1;
+  let auditRunId = 0;
+  let auditBusinessDate = '';
   const record = withTransaction(db, () => {
     const precheck = getNightAuditPrecheck(db, {
       propertyId,
@@ -98,6 +102,8 @@ export function runAtomicNightAudit(
           )
           .run(businessDate, input.actorUserId, prevHash);
     const runId = Number(runInsert.lastInsertRowid);
+    auditRunId = runId;
+    auditBusinessDate = businessDate;
 
     if (precheck.overdueDepartures.length > 0 && input.allowOverdueDepartures) {
       insertManagerNotification(db, {
@@ -243,7 +249,7 @@ export function runAtomicNightAudit(
         ? db
             .prepare(
               `SELECT COUNT(*) AS stay_count,
-                      COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 ELSE CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) END), 0) AS total_nights
+                      COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 WHEN r.status = 'CHECKED_OUT' THEN CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) ELSE CAST(julianday(?) - julianday(r.arrival_date) AS INTEGER) + 1 END), 0) AS total_nights
                FROM reservations r
                WHERE r.property_id = ?
                  AND r.id IN (
@@ -251,18 +257,18 @@ export function runAtomicNightAudit(
                    WHERE rn.stay_date = ? AND rn.status IN ('IN_HOUSE', 'COMPLETED')
                  ) AND r.status IN ('CHECKED_IN', 'CHECKED_OUT')`
             )
-            .get(propertyId, businessDate)
+            .get(propertyId, businessDate, businessDate)
         : db
             .prepare(
               `SELECT COUNT(*) AS stay_count,
-                      COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 ELSE CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) END), 0) AS total_nights
+                      COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 WHEN r.status = 'CHECKED_OUT' THEN CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) ELSE CAST(julianday(?) - julianday(r.arrival_date) AS INTEGER) + 1 END), 0) AS total_nights
                FROM reservations r
                WHERE r.id IN (
                  SELECT DISTINCT rn.reservation_id FROM reservation_nights rn
                  WHERE rn.stay_date = ? AND rn.status IN ('IN_HOUSE', 'COMPLETED')
                ) AND r.status IN ('CHECKED_IN', 'CHECKED_OUT')`
             )
-            .get(businessDate)
+            .get(businessDate, businessDate)
     ) as { stay_count: number; total_nights: number };
 
     const revRows = (
@@ -273,7 +279,8 @@ export function runAtomicNightAudit(
                  COALESCE(SUM(CASE WHEN le.transaction_code_id = ? AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID') THEN le.amount_minor ELSE 0 END), 0) AS room_rev,
                  COALESCE(SUM(CASE WHEN le.transaction_code_id != ? AND tc.category IN ('CHARGE', 'ADJUSTMENT') AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID') THEN le.amount_minor ELSE 0 END), 0) AS other_rev,
                  COALESCE(SUM(CASE WHEN UPPER(tc.code) = 'TAXE_SEJOUR' AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID') THEN le.amount_minor ELSE 0 END), 0) AS tourist_tax,
-                 COALESCE(SUM(CASE WHEN le.entry_type IN ('PAYMENT', 'DEPOSIT') AND le.amount_minor < 0 THEN -le.amount_minor ELSE 0 END), 0) AS payments,
+                 COALESCE(SUM(CASE WHEN tc.category IN ('PAYMENT', 'DEPOSIT', 'REFUND') THEN -le.amount_minor ELSE 0 END), 0) AS payments,
+                 COALESCE(SUM(CASE WHEN tc.category = 'TAX' AND UPPER(tc.code) != 'TAXE_SEJOUR' THEN le.amount_minor ELSE 0 END), 0) AS tax_other,
                  COALESCE(SUM(le.amount_minor), 0) AS net_day
                FROM ledger_entries le
                JOIN transaction_codes tc ON tc.id = le.transaction_code_id
@@ -286,35 +293,15 @@ export function runAtomicNightAudit(
                  COALESCE(SUM(CASE WHEN le.transaction_code_id = ? AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID') THEN le.amount_minor ELSE 0 END), 0) AS room_rev,
                  COALESCE(SUM(CASE WHEN le.transaction_code_id != ? AND tc.category IN ('CHARGE', 'ADJUSTMENT') AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID') THEN le.amount_minor ELSE 0 END), 0) AS other_rev,
                  COALESCE(SUM(CASE WHEN UPPER(tc.code) = 'TAXE_SEJOUR' AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID') THEN le.amount_minor ELSE 0 END), 0) AS tourist_tax,
-                 COALESCE(SUM(CASE WHEN le.entry_type IN ('PAYMENT', 'DEPOSIT') AND le.amount_minor < 0 THEN -le.amount_minor ELSE 0 END), 0) AS payments,
+                 COALESCE(SUM(CASE WHEN tc.category IN ('PAYMENT', 'DEPOSIT', 'REFUND') THEN -le.amount_minor ELSE 0 END), 0) AS payments,
+                 COALESCE(SUM(CASE WHEN tc.category = 'TAX' AND UPPER(tc.code) != 'TAXE_SEJOUR' THEN le.amount_minor ELSE 0 END), 0) AS tax_other,
                  COALESCE(SUM(le.amount_minor), 0) AS net_day
                FROM ledger_entries le
                JOIN transaction_codes tc ON tc.id = le.transaction_code_id
                WHERE le.business_date = ?`
             )
             .get(roomTx.id, roomTx.id, businessDate)
-    ) as { room_rev: number; other_rev: number; tourist_tax: number; payments: number; net_day: number };
-
-    const balCheck = (
-      hasLeProp
-        ? db
-            .prepare(
-              `SELECT
-                 COALESCE(SUM(CASE WHEN business_date < ? THEN amount_minor ELSE 0 END), 0) AS opening_bal,
-                 COALESCE(SUM(CASE WHEN business_date <= ? THEN amount_minor ELSE 0 END), 0) AS closing_bal
-               FROM ledger_entries
-               WHERE property_id = ?`
-            )
-            .get(businessDate, businessDate, propertyId)
-        : db
-            .prepare(
-              `SELECT
-                 COALESCE(SUM(CASE WHEN business_date < ? THEN amount_minor ELSE 0 END), 0) AS opening_bal,
-                 COALESCE(SUM(CASE WHEN business_date <= ? THEN amount_minor ELSE 0 END), 0) AS closing_bal
-               FROM ledger_entries`
-            )
-            .get(businessDate, businessDate)
-    ) as { opening_bal: number; closing_bal: number };
+    ) as { room_rev: number; other_rev: number; tourist_tax: number; payments: number; tax_other: number; net_day: number };
 
     const kpis = computeDailyHotelKpis({
       totalActiveRooms,
@@ -327,9 +314,45 @@ export function runAtomicNightAudit(
       stayCount: stayTotals.stay_count,
     });
 
-    const imbalanceCentimes =
-      balCheck.closing_bal - balCheck.opening_bal - revRows.net_day +
-      (kpis.totalRevenueMinor - (revRows.room_rev + revRows.other_rev));
+    // Contrôle de réconciliation réel (l'ancienne formule était tautologique :
+    // closing - opening - net_day = 0 et totalRevenue - (room+other) = 0 par
+    // construction, donc le contrôle affichait toujours 0).
+    // (a) résidu de classification du journal, (b) écart de tiroir-caisse entre
+    // le drop attendu et les mouvements d'encaissement réellement postés.
+    const cashierVarianceMinor = (() => {
+      if (!hasCsProp) return 0;
+      const rows = db
+        .prepare(
+          `SELECT cs.id, cs.opening_float_minor, cs.expected_drop_minor, cs.status,
+                  COALESCE(SUM(CASE WHEN tc.category IN ('PAYMENT','DEPOSIT','REFUND') THEN -le.amount_minor ELSE 0 END), 0) AS ledger_cash_minor
+           FROM cashier_sessions cs
+           LEFT JOIN ledger_entries le ON le.cashier_session_id = cs.id
+           LEFT JOIN transaction_codes tc ON tc.id = le.transaction_code_id
+           WHERE cs.property_id = ?
+           GROUP BY cs.id`
+        )
+        .all(propertyId) as Array<{
+          id: number;
+          opening_float_minor: number;
+          expected_drop_minor: number;
+          status: string;
+          ledger_cash_minor: number;
+        }>;
+      let variance = 0;
+      for (const row of rows) {
+        variance += row.expected_drop_minor - (row.opening_float_minor + row.ledger_cash_minor);
+      }
+      return variance;
+    })();
+
+    const recognizedMinor =
+      revRows.room_rev +
+      revRows.other_rev +
+      revRows.tourist_tax +
+      revRows.tax_other +
+      revRows.payments;
+    const unclassifiedMinor = revRows.net_day - recognizedMinor;
+    const imbalanceCentimes = unclassifiedMinor + cashierVarianceMinor;
 
     const lastLedger = (
       hasLeProp
@@ -447,13 +470,32 @@ export function runAtomicNightAudit(
   });
 
   let autoBackup: WalSafeBackupResult | null = null;
+  let backupError: string | null = null;
   try {
     autoBackup = maybeCreateAutoBackupAfterNightAudit(db);
   } catch (err) {
-    // L'audit est deja commite et scelle. On remonte une erreur explicite pour alerter.
-    const message = err instanceof Error ? err.message : String(err);
-    throw new Error(`NIGHT_AUDIT_COMPLETED_BUT_BACKUP_FAILED: ${message}`);
+    // L'audit est deja commite et scelle. On ne doit pas faire échouer l'operation
+    // comme si elle avait echoue : on expose explicitement l'échec de backup et on
+    // l'audit/logue, pour que la reprise et le statut soient non ambigus.
+    backupError = err instanceof Error ? err.message : String(err);
+    insertManagerNotification(db, {
+      propertyId,
+      eventType: 'NIGHT_AUDIT_WARNING',
+      severity: 'WARNING',
+      actorUserId: input.actorUserId,
+      entityType: 'night_audit_runs',
+      entityId: auditRunId,
+      message: `Night Audit ${auditBusinessDate} commité mais le backup automatique a échoué: ${backupError}`,
+    });
+    insertAuditLog(db, {
+      propertyId,
+      entityType: 'night_audit_runs',
+      entityId: auditRunId,
+      action: 'NIGHT_AUDIT_BACKUP_FAILED',
+      userId: input.actorUserId,
+      payload: { businessDate: auditBusinessDate, error: backupError },
+    });
   }
 
-  return { ...record, autoBackup };
+  return { ...record, status: 'COMPLETED', autoBackup, backupError };
 }

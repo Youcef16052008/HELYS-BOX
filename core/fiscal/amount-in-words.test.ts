@@ -55,3 +55,12 @@ test('formatDzdAmountInWordsFr handles singulars, exact millions, credit notes, 
     'Arrêté le présent reçu à la somme de : Dix mille dinars algériens et cinquante centimes.'
   );
 });
+
+
+test('LOG-15: les montants hors plage supportée échouent au lieu d afficher "undefined"', () => {
+  assert.throws(() => integerToFrenchWords(1_000_000_000_000), /AMOUNT_OUT_OF_SUPPORTED_RANGE/);
+  assert.throws(() => formatDzdAmountInWordsFr(9_000_000_000_000_00), /AMOUNT_OUT_OF_SUPPORTED_RANGE/);
+  const maxWords = integerToFrenchWords(999_999_999_999);
+  assert.ok(!maxWords.includes('undefined'));
+  assert.ok(maxWords.includes('milliards'));
+});

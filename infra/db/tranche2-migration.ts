@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
+
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function getColumns(db: DatabaseSync, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -240,7 +243,7 @@ function rebuildHousekeepingBoardView(db: DatabaseSync): void {
 }
 
 export function applyTranche2Migration(db: DatabaseSync): void {
-  const m5 = readFileSync(resolve(process.cwd(), 'infra/db/05_tranche2_operations_and_cashier.sql'), 'utf8');
+  const m5 = readFileSync(resolve(PROJECT_ROOT, 'infra/db/05_tranche2_operations_and_cashier.sql'), 'utf8');
   db.exec(m5);
 
   upgradeStampDutyBracketsToLf2025(db);

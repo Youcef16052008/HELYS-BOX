@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+import { applyPhase1P0Migrations } from './p0-phase1-migration.ts';
 
 const PROPERTY_SCOPED_SIMPLE_TABLES = [
   'room_blocks_ooo',
@@ -261,4 +262,6 @@ export function applyMultiPropertyMigration(db: DatabaseSync): void {
 
   // Re-sync after seed if needed
   syncDefaultOrganizationAndProperties(db);
+
+  applyPhase1P0Migrations(db);
 }

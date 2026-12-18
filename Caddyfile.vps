@@ -1,0 +1,15 @@
+# Mode VPS HOSTARTS Alger (HTTPS Let's Encrypt automatique + HSTS)
+{$HELYS_DOMAIN:pms.monhotel.dz} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), microphone=()"
+		-Server
+	}
+
+	reverse_proxy helys-app:3000
+}

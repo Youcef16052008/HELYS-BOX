@@ -4,6 +4,7 @@ import { apiRequest } from '../api';
 import type { PropertyStructureMode, PropertySummary } from '../api';
 import type { LocaleId } from '../chrome/preferences';
 import { ALGERIA_WILAYAS_LIST, TOURIST_TAX_DA_BY_STARS } from '../onboarding/onboardingI18n';
+import { PropertyFiscalEditor } from './PropertyFiscalEditor';
 
 interface PropertiesSettingsSectionProps {
   locale: LocaleId;
@@ -291,6 +292,14 @@ export function PropertiesSettingsSection({
           </div>
         </form>
       )}
+
+      <PropertyFiscalEditor
+        propertyId={properties.find((p) => p.isActive)?.id ?? properties[0]?.id ?? 1}
+        onSaved={() => void onPropertyAdded()}
+        onNotify={(kind, text) => {
+          setMsg({ ok: kind === 'ok', text });
+        }}
+      />
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { ApiError, apiDownloadFile, apiRequest, formatDzd, makeIdempotencyKey } 
 import type { AuthUser, BootstrapPayload } from './api';
 import { FrontDeskRowMenu } from './FrontDeskRowMenu';
 import { PoliceFormModal } from './PoliceFormModal';
+import { Foreign24hAlertBadge } from './Foreign24hAlertBadge';
 import { WalkInForm } from './WalkInForm';
 
 interface ReservationItem {
@@ -27,6 +28,9 @@ interface ReservationItem {
   isOpenFolio?: boolean;
   guestName: string;
   vipLevel: string;
+  nationality?: string | null;
+  checkedInAt?: string | null;
+  policeDeclaredAt?: string | null;
   companyName: string | null;
   folioBalanceMinor: number;
 }
@@ -89,7 +93,7 @@ export function FrontDeskView({
     const matchingRooms = cleanVacantRooms.filter((rm) => rm.roomTypeId === res.roomTypeId);
     const chosenRoomId = selectedRoomByRes[res.id] || res.roomId || matchingRooms[0]?.id;
     if (!chosenRoomId) {
-      onNotify('err', 'Aucune chambre propre de cette catégorie. Mettez le client en file (Queue).');
+      onNotify('err', 'Aucune chambre propre de cette catÃ©gorie. Mettez le client en file (Queue).');
       return;
     }
     try {
@@ -110,16 +114,16 @@ export function FrontDeskView({
       setPinPromptRes(null);
       setManagerPin('');
       const alertSuffix = out.checkInAlerts.length
-        ? ` · Alerte : ${out.checkInAlerts.map((a) => a.message).join(' / ')}`
+        ? ` Â· Alerte : ${out.checkInAlerts.map((a) => a.message).join(' / ')}`
         : '';
-      const noPostSuffix = out.noPostFlag ? ' · No-Post activé (espèces sans acompte)' : '';
-      onNotify('ok', `Check-in effectué en chambre ${out.roomNumber}${noPostSuffix}${alertSuffix}`);
+      const noPostSuffix = out.noPostFlag ? ' Â· No-Post activÃ© (espÃ¨ces sans acompte)' : '';
+      onNotify('ok', `Check-in effectuÃ© en chambre ${out.roomNumber}${noPostSuffix}${alertSuffix}`);
       onRefresh();
       await loadReservations();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'GUEST_RESTRICTED') {
         setPinPromptRes({ res, roomId: chosenRoomId });
-        onNotify('err', 'Client restreint : saisissez le PIN Gérant pour autoriser le Check-in.');
+        onNotify('err', 'Client restreint : saisissez le PIN GÃ©rant pour autoriser le Check-in.');
         return;
       }
       onNotify('err', err instanceof Error ? err.message : 'Erreur Check-in.');
@@ -129,7 +133,7 @@ export function FrontDeskView({
   async function handleQueue(res: ReservationItem) {
     try {
       await apiRequest(`/reservations/${res.id}/queue`, { method: 'POST', body: JSON.stringify({}) });
-      onNotify('ok', `${res.guestName} placé en file d'attente réception.`);
+      onNotify('ok', `${res.guestName} placÃ© en file d'attente rÃ©ception.`);
       await loadReservations();
     } catch (err) {
       onNotify('err', err instanceof Error ? err.message : 'Erreur mise en file.');
@@ -142,11 +146,11 @@ export function FrontDeskView({
         method: 'POST',
         body: JSON.stringify({}),
       });
-      onNotify('ok', `${out.releasedCount} option(s) expirée(s) libérée(s) dans l'inventaire.`);
+      onNotify('ok', `${out.releasedCount} option(s) expirÃ©e(s) libÃ©rÃ©e(s) dans l'inventaire.`);
       onRefresh();
       await loadReservations();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur libération options.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur libÃ©ration options.');
     }
   }
 
@@ -167,12 +171,12 @@ export function FrontDeskView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Rechercher par client, confirmation ou chambre..."
-              className="w-full h-10 ps-9 pe-3 rounded-lg border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700"
+              className="w-full h-10 ps-9 pe-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] text-sm focus:outline-none focus:ring-2 focus:ring-teal-600/30 focus:border-teal-700"
             />
           </div>
           <button
             type="submit"
-            className="h-10 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 whitespace-nowrap"
+            className="h-10 px-4 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-sm font-medium text-[var(--hc-text-2)] whitespace-nowrap"
           >
             Filtrer
           </button>
@@ -186,7 +190,7 @@ export function FrontDeskView({
               className="h-10 px-3.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Clock className="w-3.5 h-3.5" />
-              Libérer options expirées ({optionHolds.length})
+              LibÃ©rer options expirÃ©es ({optionHolds.length})
             </button>
           )}
           {canWrite && (
@@ -194,12 +198,12 @@ export function FrontDeskView({
               type="button"
               onClick={() => {
                 void apiDownloadFile('/police/register.csv', `registre-police-24h-${bdate}.csv`)
-                  .then(() => onNotify('ok', 'Registre de police 24h (CSV) téléchargé.'))
+                  .then(() => onNotify('ok', 'Registre de police 24h (CSV) tÃ©lÃ©chargÃ©.'))
                   .catch((err) =>
                     onNotify('err', err instanceof Error ? err.message : 'Erreur export registre police.')
                   );
               }}
-              className="h-10 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="h-10 px-3.5 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-teal-700" />
               Registre Police 24h (CSV)
@@ -229,7 +233,7 @@ export function FrontDeskView({
           <div className="flex items-center gap-2 text-xs text-amber-950 font-medium">
             <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
-              Dérogation PIN Gérant requise pour le Check-in de {pinPromptRes.res.guestName} ({pinPromptRes.res.confirmationNo})
+              DÃ©rogation PIN GÃ©rant requise pour le Check-in de {pinPromptRes.res.guestName} ({pinPromptRes.res.confirmationNo})
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -238,8 +242,8 @@ export function FrontDeskView({
               required
               value={managerPin}
               onChange={(e) => setManagerPin(e.target.value)}
-              placeholder="PIN Gérant"
-              className="h-9 w-36 px-3 rounded-lg border border-amber-300 bg-white text-xs font-mono-num"
+              placeholder="PIN GÃ©rant"
+              className="h-9 w-36 px-3 rounded-lg border border-amber-300 bg-[var(--hc-bg-surface)] text-xs font-mono-num"
             />
             <button type="submit" className="h-9 px-3 rounded-lg bg-amber-800 text-white text-xs font-medium">
               Autoriser Check-in
@@ -271,28 +275,28 @@ export function FrontDeskView({
         />
       )}
 
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <section className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--hc-border)] flex items-center justify-between">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">Arrivées attendues du jour</h2>
+            <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">ArrivÃ©es attendues du jour</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              {arrivalsToday.length} dossier(s) · Journée comptable du <span className="font-mono-num">{bdate}</span>
+              {arrivalsToday.length} dossier(s) Â· JournÃ©e comptable du <span className="font-mono-num">{bdate}</span>
             </p>
           </div>
         </div>
 
         {loading ? (
-          <div className="p-6 text-sm text-slate-500">Chargement des arrivées...</div>
+          <div className="p-6 text-sm text-slate-500">Chargement des arrivÃ©es...</div>
         ) : arrivalsToday.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">Aucune arrivée en attente pour cette date.</div>
+          <div className="p-6 text-sm text-slate-500">Aucune arrivÃ©e en attente pour cette date.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+              <thead className="bg-[var(--hc-bg-canvas)] border-b border-[var(--hc-border)] text-xs text-[var(--hc-text-2)]">
                 <tr>
                   <th className="text-start font-medium px-5 py-2.5">Client &amp; Dossier</th>
-                  <th className="text-start font-medium px-4 py-2.5">Séjour</th>
-                  <th className="text-start font-medium px-4 py-2.5">Catégorie &amp; Paiement</th>
+                  <th className="text-start font-medium px-4 py-2.5">SÃ©jour</th>
+                  <th className="text-start font-medium px-4 py-2.5">CatÃ©gorie &amp; Paiement</th>
                   <th className="text-start font-medium px-4 py-2.5">Assignation chambre</th>
                   <th className="text-end font-medium px-5 py-2.5">Actions</th>
                 </tr>
@@ -301,23 +305,23 @@ export function FrontDeskView({
                 {arrivalsToday.map((res) => {
                   const eligibleRooms = cleanVacantRooms.filter((r) => r.roomTypeId === res.roomTypeId);
                   return (
-                    <tr key={res.id} className="hover:bg-slate-50/70">
+                    <tr key={res.id} className="hover:bg-[var(--hc-bg-canvas)]/70">
                       <td className="px-5 py-3">
-                        <div className="font-medium text-slate-900">{res.guestName}</div>
+                        <div className="font-medium text-[var(--hc-text-1)]">{res.guestName}</div>
                         <div className="text-xs text-slate-500 font-mono-num">
                           {res.confirmationNo}
-                          {res.status === 'OPTION_HOLD' ? ' · OPTION HOLD' : ''}
-                          {res.companyName ? ` · ${res.companyName}` : ''}
-                          {res.vipLevel !== 'NONE' ? ` · ${res.vipLevel}` : ''}
-                          {res.queueEnteredAt ? ' · En file' : ''}
+                          {res.status === 'OPTION_HOLD' ? ' Â· OPTION HOLD' : ''}
+                          {res.companyName ? ` Â· ${res.companyName}` : ''}
+                          {res.vipLevel !== 'NONE' ? ` Â· ${res.vipLevel}` : ''}
+                          {res.queueEnteredAt ? ' Â· En file' : ''}
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-mono-num text-xs text-slate-700">
-                        {res.arrivalDate} → {res.departureDate}
+                      <td className="px-4 py-3 font-mono-num text-xs text-[var(--hc-text-2)]">
+                        {res.arrivalDate} â†’ {res.departureDate}
                         {res.eta ? <div className="text-slate-500">ETA {res.eta}</div> : null}
                       </td>
-                      <td className="px-4 py-3 text-xs text-slate-700">
-                        <span className="font-medium">{res.roomTypeCode}</span> · {res.paymentMethod}
+                      <td className="px-4 py-3 text-xs text-[var(--hc-text-2)]">
+                        <span className="font-medium">{res.roomTypeCode}</span> Â· {res.paymentMethod}
                       </td>
                       <td className="px-4 py-3">
                         {eligibleRooms.length > 0 ? (
@@ -327,7 +331,7 @@ export function FrontDeskView({
                             onChange={(e) =>
                               setSelectedRoomByRes((prev) => ({ ...prev, [res.id]: Number(e.target.value) }))
                             }
-                            className="h-8 px-2 rounded-md border border-slate-300 text-xs bg-white font-mono-num"
+                            className="h-8 px-2 rounded-md border border-[var(--hc-border-strong)] text-xs bg-[var(--hc-bg-surface)] font-mono-num"
                           >
                             {eligibleRooms.map((rm) => (
                               <option key={rm.id} value={rm.id}>
@@ -345,7 +349,7 @@ export function FrontDeskView({
                             <button
                               type="button"
                               onClick={() => setPoliceResId(res.id)}
-                              className="h-8 px-2.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap"
+                              className="h-8 px-2.5 rounded-md border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap"
                             >
                               <ShieldCheck className="w-3.5 h-3.5 text-teal-700" />
                               Fiche police
@@ -381,46 +385,58 @@ export function FrontDeskView({
         )}
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-xl overflow-visible">
-        <div className="px-5 py-4 border-b border-slate-200">
-          <h2 className="font-display text-base font-semibold text-slate-900">Clients en maison (In-House)</h2>
-          <p className="text-xs text-slate-500 mt-0.5">{inHouse.length} chambre(s) occupée(s)</p>
+      <section className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl overflow-visible">
+        <div className="px-5 py-4 border-b border-[var(--hc-border)]">
+          <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">Clients en maison (In-House)</h2>
+          <p className="text-xs text-slate-500 mt-0.5">{inHouse.length} chambre(s) occupÃ©e(s)</p>
         </div>
 
         {inHouse.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">Aucun client actuellement enregistré en maison.</div>
+          <div className="p-6 text-sm text-slate-500">Aucun client actuellement enregistrÃ© en maison.</div>
         ) : (
           <div className="overflow-x-visible">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+              <thead className="bg-[var(--hc-bg-canvas)] border-b border-[var(--hc-border)] text-xs text-[var(--hc-text-2)]">
                 <tr>
                   <th className="text-start font-medium px-5 py-2.5">Chambre</th>
                   <th className="text-start font-medium px-4 py-2.5">Client</th>
-                  <th className="text-start font-medium px-4 py-2.5">Départ</th>
+                  <th className="text-start font-medium px-4 py-2.5">DÃ©part</th>
                   <th className="text-end font-medium px-4 py-2.5">Solde folio</th>
-                  <th className="text-end font-medium px-5 py-2.5">Opérations</th>
+                  <th className="text-end font-medium px-5 py-2.5">OpÃ©rations</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {inHouse.map((res) => (
-                  <tr key={res.id} className="hover:bg-slate-50/70">
-                    <td className="px-5 py-3 font-mono-num font-semibold text-slate-900">
+                  <tr key={res.id} className="hover:bg-[var(--hc-bg-canvas)]/70">
+                    <td className="px-5 py-3 font-mono-num font-semibold text-[var(--hc-text-1)]">
                       <span className="inline-flex items-center gap-1.5">
-                        {res.roomNumber ?? '—'}
+                        {res.roomNumber ?? 'â€”'}
                         {res.doNotMove && <Lock className="w-3.5 h-3.5 text-amber-700" aria-label="Do Not Move" />}
                       </span>
                       <span className="ms-2 text-xs font-normal text-slate-500">{res.roomTypeCode}</span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{res.guestName}</div>
+                      <div className="font-medium text-[var(--hc-text-1)]">{res.guestName}</div>
                       <div className="text-xs text-slate-500">
                         <span className="font-mono-num">{res.confirmationNo}</span>
-                        {res.companyName ? ` · ${res.companyName}` : ''}
-                        {res.noPostFlag ? ' · No-Post actif' : ''}
+                        {res.companyName ? ` Â· ${res.companyName}` : ''}
+                        {res.noPostFlag ? ' Â· No-Post actif' : ''}
+                      </div>
+                      <div className="mt-1">
+                        <Foreign24hAlertBadge
+                          reservationId={res.id}
+                          status={res.status}
+                          nationality={res.nationality}
+                          checkedInAt={res.checkedInAt}
+                          policeDeclaredAt={res.policeDeclaredAt}
+                          canWrite={canWrite}
+                          onDeclared={() => void loadReservations()}
+                          onNotify={onNotify}
+                        />
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono-num text-xs text-slate-700">{res.departureDate}</td>
-                    <td className="px-4 py-3 text-end font-mono-num font-medium text-slate-900">
+                    <td className="px-4 py-3 font-mono-num text-xs text-[var(--hc-text-2)]">{res.departureDate}</td>
+                    <td className="px-4 py-3 text-end font-mono-num font-medium text-[var(--hc-text-1)]">
                       {formatDzd(res.folioBalanceMinor, bootstrap.hotelState.currencyCode)}
                     </td>
                     <td className="px-5 py-3 text-end">
@@ -428,7 +444,7 @@ export function FrontDeskView({
                         <button
                           type="button"
                           onClick={() => onOpenFolio(res.id)}
-                          className="h-8 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium whitespace-nowrap"
+                          className="h-8 px-3 rounded-md border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium whitespace-nowrap"
                         >
                           Folio
                         </button>

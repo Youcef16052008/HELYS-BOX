@@ -100,10 +100,10 @@ export function HousekeepingMobilePwa({
   return (
     <div className="space-y-4">
       {/* Tap 1: Floor filter bar (>= 52px tactile buttons) */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-3">
+      <section className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-2xl p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-900">{dict.title}</h2>
+            <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">{dict.title}</h2>
             <p className="text-xs text-slate-500">{dict.subtitle}</p>
           </div>
           {discrepancies.length > 0 && (
@@ -121,7 +121,7 @@ export function HousekeepingMobilePwa({
             className={`min-h-[52px] px-4 rounded-xl text-sm font-semibold border transition-colors ${
               selectedFloor === 'ALL'
                 ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                : 'bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] border-[var(--hc-border)] hover:bg-slate-100'
             }`}
           >
             {dict.allFloors} ({rooms.length})
@@ -134,7 +134,7 @@ export function HousekeepingMobilePwa({
               className={`min-h-[52px] min-w-[84px] px-4 rounded-xl text-sm font-semibold border transition-colors ${
                 selectedFloor === fl
                   ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                  : 'bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] border-[var(--hc-border)] hover:bg-slate-100'
               }`}
             >
               {dict.floorPrefix} {fl}
@@ -150,7 +150,7 @@ export function HousekeepingMobilePwa({
             className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold border ${
               statusFilter === 'ALL'
                 ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200'
+                : 'bg-[var(--hc-bg-surface)] text-[var(--hc-text-2)] border-[var(--hc-border)]'
             }`}
           >
             {dict.allFloors.split(' ')[0]} ({rooms.length})
@@ -194,11 +194,11 @@ export function HousekeepingMobilePwa({
             >
               <div className="flex items-start justify-between gap-2 w-full">
                 <div>
-                  <div className="font-mono-num text-2xl font-bold text-slate-900 leading-none">
+                  <div className="font-mono-num text-2xl font-bold text-[var(--hc-text-1)] leading-none">
                     {room.roomNumber}
                   </div>
-                  <div className="text-xs text-slate-600 mt-1">
-                    {dict.floorPrefix} {room.floor ?? '—'} · {room.roomTypeCode}
+                  <div className="text-xs text-[var(--hc-text-2)] mt-1">
+                    {dict.floorPrefix} {room.floor ?? 'â€”'} Â· {room.roomTypeCode}
                   </div>
                 </div>
                 <span className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase ${style.badge}`}>
@@ -207,7 +207,7 @@ export function HousekeepingMobilePwa({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-                <span className="font-medium text-slate-800">
+                <span className="font-medium text-[var(--hc-text-1)]">
                   {room.foStatus === 'OCCUPIED' ? dict.occupied : dict.vacant}
                 </span>
                 {disc ? (
@@ -237,11 +237,11 @@ export function HousekeepingMobilePwa({
           aria-modal="true"
           aria-label={`Room ${selectedRoom.roomNumber}`}
         >
-          <div className="w-full max-w-xl bg-white rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto space-y-5 shadow-2xl">
+          <div className="w-full max-w-xl bg-[var(--hc-bg-surface)] rounded-t-3xl sm:rounded-3xl p-5 max-h-[90vh] overflow-y-auto space-y-5 shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono-num text-2xl font-bold text-slate-900">
+                  <span className="font-mono-num text-2xl font-bold text-[var(--hc-text-1)]">
                     {selectedRoom.roomNumber}
                   </span>
                   <span
@@ -253,7 +253,7 @@ export function HousekeepingMobilePwa({
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {dict.floorPrefix} {selectedRoom.floor ?? '—'} · {selectedRoom.roomTypeCode} ·{' '}
+                  {dict.floorPrefix} {selectedRoom.floor ?? 'â€”'} Â· {selectedRoom.roomTypeCode} Â·{' '}
                   {selectedRoom.foStatus === 'OCCUPIED' ? dict.occupied : dict.vacant}
                 </p>
               </div>
@@ -261,7 +261,7 @@ export function HousekeepingMobilePwa({
                 type="button"
                 onClick={() => setActiveRoomId(null)}
                 aria-label={dict.closeSheet}
-                className="min-h-[52px] min-w-[52px] rounded-2xl border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                className="min-h-[52px] min-w-[52px] rounded-2xl border border-[var(--hc-border)] flex items-center justify-center text-[var(--hc-text-2)] hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -315,14 +315,14 @@ export function HousekeepingMobilePwa({
                     className={`min-h-[52px] rounded-2xl text-sm font-bold border-2 ${
                       physOcc === occ
                         ? 'bg-slate-900 text-white border-slate-900'
-                        : 'bg-slate-50 text-slate-800 border-slate-200'
+                        : 'bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] border-[var(--hc-border)]'
                     }`}
                   >
                     {occ === 'VACANT' ? dict.vacant : dict.occupied}
                   </button>
                 ))}
               </div>
-              <div className="text-xs text-slate-600 font-medium">{dict.personsLabel}</div>
+              <div className="text-xs text-[var(--hc-text-2)] font-medium">{dict.personsLabel}</div>
               <div className="grid grid-cols-5 gap-2">
                 {[0, 1, 2, 3, 4].map((count) => (
                   <button
@@ -335,7 +335,7 @@ export function HousekeepingMobilePwa({
                     className={`min-h-[52px] rounded-xl font-mono-num text-base font-bold border-2 ${
                       physPersons === count
                         ? 'bg-teal-700 text-white border-teal-800'
-                        : 'bg-slate-50 text-slate-800 border-slate-200'
+                        : 'bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] border-[var(--hc-border)]'
                     }`}
                   >
                     {count === 4 ? '4+' : count}
@@ -365,7 +365,7 @@ export function HousekeepingMobilePwa({
               {selectedOooBlock ? (
                 <div className="p-3.5 rounded-2xl bg-orange-50 border border-orange-300 space-y-3">
                   <div className="text-xs font-semibold">
-                    OOO · {selectedOooBlock.reason} ({selectedOooBlock.startDate} → {selectedOooBlock.endDate})
+                    OOO Â· {selectedOooBlock.reason} ({selectedOooBlock.startDate} â†’ {selectedOooBlock.endDate})
                   </div>
                   {canWrite && (
                     <button
@@ -390,7 +390,7 @@ export function HousekeepingMobilePwa({
                           className={`min-h-[52px] px-3 rounded-xl text-xs font-semibold border-2 text-start ${
                             selectedPreset === preset
                               ? 'bg-orange-600 border-orange-500 text-white'
-                              : 'bg-slate-50 border-slate-200 text-slate-700'
+                              : 'bg-[var(--hc-bg-canvas)] border-[var(--hc-border)] text-[var(--hc-text-2)]'
                           }`}
                         >
                           {preset}
@@ -414,7 +414,7 @@ export function HousekeepingMobilePwa({
                         onClick={() =>
                           void runAction(() => onCreateBlock(selectedRoom.roomId, 'OOS', selectedPreset), true)
                         }
-                        className="min-h-[54px] px-3 rounded-2xl border-2 border-slate-300 bg-white text-slate-800 text-xs font-bold"
+                        className="min-h-[54px] px-3 rounded-2xl border-2 border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] text-[var(--hc-text-1)] text-xs font-bold"
                       >
                         {dict.openOos}
                       </button>

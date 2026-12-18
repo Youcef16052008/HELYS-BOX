@@ -44,7 +44,10 @@ export function extractMrzPrefillFields(payload: RawOcrIdentityResponse): MrzPre
   };
 }
 
-async function fileToNormalizedImagePayload(file: File): Promise<{
+async function fileToNormalizedImagePayload(
+  file: File,
+  enhanceContrast = true
+): Promise<{
   imageBase64: string;
   mimeType: string;
 }> {
@@ -66,7 +69,7 @@ async function fileToNormalizedImagePayload(file: File): Promise<{
     reader.readAsDataURL(file);
   });
 
-  if (file.size <= maxBytes && allowedMimes.has(file.type)) {
+  if (!enhanceContrast && file.size <= maxBytes && allowedMimes.has(file.type)) {
     // Check natural dimensions only if > 800 KB to avoid blurring already-crisp small MRZ images
     if (file.size <= 800 * 1024) {
       return {
@@ -87,11 +90,24 @@ async function fileToNormalizedImagePayload(file: File): Promise<{
       canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        reject(new Error('Canvas indisponible pour préparer la photo.'));
+        reject(new Error('Canvas indisponible pour prÃ©parer la photo.'));
         return;
       }
       ctx.drawImage(img, 0, 0, w, h);
-      const outUrl = canvas.toDataURL('image/jpeg', 0.9);
+      if (enhanceContrast) {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const factor = 1.45;
+        for (let i = 0; i < d.length; i += 4) {
+          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+          const adj = Math.min(255, Math.max(0, Math.round((lum - 128) * factor + 128)));
+          d[i] = adj;
+          d[i + 1] = adj;
+          d[i + 2] = adj;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+      const outUrl = canvas.toDataURL('image/jpeg', 0.92);
       resolve({
         imageBase64: outUrl.split(',').pop() ?? '',
         mimeType: 'image/jpeg',
@@ -117,6 +133,7 @@ export function MrzScanButton({
 }: MrzScanButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [enhanceContrast, setEnhanceContrast] = useState(true);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -125,7 +142,7 @@ export function MrzScanButton({
 
     setScanning(true);
     try {
-      const { imageBase64, mimeType } = await fileToNormalizedImagePayload(file);
+      const { imageBase64, mimeType } = await fileToNormalizedImagePayload(file, enhanceContrast);
       const res = await fetch('/api/ocr', {
         method: 'POST',
         credentials: 'include',
@@ -154,7 +171,7 @@ export function MrzScanButton({
       if (filledCount === 0) {
         onNotify(
           'err',
-          'Aucune bande MRZ détectée. Prenez une photo nette du bas du passeport ou du dos de la CNI.'
+          'Aucune bande MRZ dÃ©tectÃ©e. Prenez une photo nette du bas du passeport ou du dos de la CNI.'
         );
         return;
       }
@@ -162,10 +179,10 @@ export function MrzScanButton({
       onScanned(fields);
       onNotify(
         'ok',
-        `MRZ lu (${filledCount} champ(s) pré-rempli(s)) — vérifiez les informations avant de valider.`
+        `MRZ lu (${filledCount} champ(s) prÃ©-rempli(s)) â€” vÃ©rifiez les informations avant de valider.`
       );
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Échec du scan MRZ.');
+      onNotify('err', err instanceof Error ? err.message : 'Ã‰chec du scan MRZ.');
     } finally {
       setScanning(false);
     }
@@ -187,21 +204,29 @@ export function MrzScanButton({
         disabled={disabled || scanning}
         onClick={() => inputRef.current?.click()}
         data-testid="mrz-scan-button"
-        title="Bêta hors-ligne : scanne la bande MRZ (passeport ou dos de CNI biométrique) et pré-remplit sans enregistrer"
+        title="BÃªta hors-ligne : scanne la bande MRZ (passeport ou dos de CNI biomÃ©trique) et prÃ©-remplit sans enregistrer"
         className={`${
           compact ? 'h-8 px-2.5 text-xs' : 'h-9 px-3 text-xs'
-        } rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-medium inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50`}
+        } rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-2)] font-medium inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50`}
       >
         {scanning ? (
           <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-700" />
         ) : (
           <Camera className="w-3.5 h-3.5 text-teal-700" />
         )}
-        <span>{scanning ? 'Lecture MRZ...' : 'Scanner MRZ (Photo / Caméra)'}</span>
+        <span>{scanning ? 'Lecture MRZ...' : 'Scanner MRZ (Photo / CamÃ©ra)'}</span>
         <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-          Bêta
+          BÃªta
         </span>
       </button>
+      <label className="inline-flex items-center gap-1 text-[11px] opacity-75 cursor-pointer ms-2">
+        <input
+          type="checkbox"
+          checked={enhanceContrast}
+          onChange={(e) => setEnhanceContrast(e.target.checked)}
+        />
+        <span>Contraste MRZ</span>
+      </label>
     </>
   );
 }

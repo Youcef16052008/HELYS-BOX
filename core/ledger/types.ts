@@ -39,6 +39,8 @@ export interface LedgerChainAuditResult {
   readonly lastHash: string | null;
   readonly brokenAtSeq: number | null;
   readonly error: string | null;
+  /** Nombre d'écritures sans chaîne (elles empêchent toute certification). */
+  readonly unchainedCount: number;
 }
 
 export interface RoutingRuleRecord {
@@ -166,7 +168,11 @@ export interface InvoiceSnapshotPayload {
   readonly totalChargesMinor: number;
   readonly totalPaymentsMinor: number;
   readonly balanceMinor: number;
+  readonly isDuplicate?: boolean;
   readonly fiscal?: InvoiceFiscalSummary;
+  /** Origine obligatoire pour un avoir (CN) : facture (INV) inverseee. */
+  readonly originInvoiceId?: number;
+  readonly originInvoiceNo?: string;
 }
 
 export interface IssuedInvoiceResult {

@@ -1,5 +1,8 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+const scryptAsync = promisify(scrypt);
 import { formatInvoiceAmountInWordsMention } from '../fiscal/amount-in-words.ts';
+import { buildMultipageAsciiPdfBuffer, paginateLines } from '../pdf/multipage-pdf.ts';
 import type {
   ChainedLedgerHashInput,
   InvoiceSnapshotPayload,
@@ -68,6 +71,22 @@ export function verifyManagerPin(pin: string | undefined | null, storedHash: str
   return timingSafeEqual(actual, expected);
 }
 
+export async function verifyManagerPinAsync(
+  pin: string | undefined | null,
+  storedHash: string | null
+): Promise<boolean> {
+  if (!pin || !storedHash || !storedHash.startsWith(SCRYPT_PREFIX)) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 3) return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+
+  const actual = (await scryptAsync(pin.trim(), salt, SCRYPT_KEY_LEN)) as Buffer;
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
+}
+
 /**
  * Résout la fenêtre folio cible (1 ou 2) selon les règles de routage actives à `businessDate`.
  */
@@ -109,7 +128,11 @@ export function computeTaxMinor(baseAmountMinor: number, taxBps: number): number
     throw new Error('INVALID_TAX_BPS: taux de taxe (bps) invalide.');
   }
   if (taxBps === 0) return 0;
-  return Math.round((baseAmountMinor * taxBps) / 10_000);
+  // Arrondi symétrique : Math.round(-22.5) = -22 en JS, ce qui laissait un
+  // résidu d'1 centime entre une facture (+23) et son avoir (-22).
+  const rounded = Math.round((Math.abs(baseAmountMinor) * taxBps) / 10_000);
+  const result = Math.sign(baseAmountMinor) * rounded;
+  return result === 0 ? 0 : result;
 }
 
 export function computeBalanceMinor(amounts: readonly number[]): number {
@@ -136,38 +159,54 @@ export function evaluateReceptionSecurityGate(params: {
   if (params.role === 'ADMIN' || params.role === 'MANAGER') {
     return { requiresOverrideNotification: false, overrideReason: null };
   }
+  if (params.role !== 'RECEPTION') {
+    throw new Error(`FORBIDDEN_RECEPTION_GATE: rôle ${params.role} non autorisé pour les contrôles réception.`);
+  }
 
-  if (params.discountPct !== undefined && params.discountPct > params.policy.receptionMaxDiscountPct) {
-    if (!params.managerPinVerified) {
-      throw new Error(
-        `MANAGER_PIN_REQUIRED: remise ${params.discountPct}% depasse le plafond reception (${params.policy.receptionMaxDiscountPct}%).`
+  const reasons: string[] = [];
+
+  if (params.discountPct !== undefined) {
+    if (
+      !Number.isFinite(params.discountPct) ||
+      params.discountPct < 0 ||
+      params.discountPct > 100
+    ) {
+      throw new Error('INVALID_DISCOUNT_PCT: la remise doit être un pourcentage fini entre 0 et 100.');
+    }
+    if (params.discountPct > params.policy.receptionMaxDiscountPct) {
+      reasons.push(
+        `Remise ${params.discountPct}% au-dessus du plafond reception (${params.policy.receptionMaxDiscountPct}%).`
       );
     }
-    return {
-      requiresOverrideNotification: true,
-      overrideReason: `Remise ${params.discountPct}% autorisee par PIN manager (plafond ${params.policy.receptionMaxDiscountPct}%).`,
-    };
   }
 
-  if (params.cashoutMinor !== undefined && params.cashoutMinor > 0) {
-    const projectedDaily = (params.todayCashoutMinor ?? 0) + params.cashoutMinor;
+  if (params.cashoutMinor !== undefined) {
+    if (!Number.isFinite(params.cashoutMinor) || params.cashoutMinor < 0) {
+      throw new Error('INVALID_CASHOUT_MINOR: la sortie de caisse doit être un montant fini positif.');
+    }
+    if (params.todayCashoutMinor === undefined) {
+      throw new Error('INVALID_TODAY_CASHOUT_MINOR: le caisse du jour est requis pour la limite journalière.');
+    }
+    if (!Number.isFinite(params.todayCashoutMinor) || params.todayCashoutMinor < 0) {
+      throw new Error('INVALID_TODAY_CASHOUT_MINOR: le caisse du jour doit être un montant fini positif.');
+    }
+    const projectedDaily = params.todayCashoutMinor + params.cashoutMinor;
     const exceedsSingle = params.cashoutMinor > params.policy.receptionMaxCashoutMinor;
     const exceedsDaily = projectedDaily > params.policy.receptionDailyCashoutLimitMinor;
-
     if (exceedsSingle || exceedsDaily) {
-      if (!params.managerPinVerified) {
-        throw new Error(
-          `MANAGER_PIN_REQUIRED: sortie caisse ${params.cashoutMinor} depasse le plafond reception.`
-        );
-      }
-      return {
-        requiresOverrideNotification: true,
-        overrideReason: `Sortie caisse ${params.cashoutMinor} centimes autorisee par PIN manager.`,
-      };
+      reasons.push(
+        `Sortie caisse ${params.cashoutMinor} centimes (journalier ${projectedDaily}) au-dessus des plafonds reception.`
+      );
     }
   }
 
-  return { requiresOverrideNotification: false, overrideReason: null };
+  if (reasons.length === 0) {
+    return { requiresOverrideNotification: false, overrideReason: null };
+  }
+  if (!params.managerPinVerified) {
+    throw new Error(`MANAGER_PIN_REQUIRED: ${reasons.join(' ')}`);
+  }
+  return { requiresOverrideNotification: true, overrideReason: reasons.join(' ') };
 }
 
 function escapePdfText(text: string): string {
@@ -256,8 +295,9 @@ function buildHelysLogoPdfOps(ox: number, oy: number, scale: number): string {
  * incluant le logo vectoriel HELYS dans l'en-tête.
  */
 export function renderInvoicePdfBuffer(snapshot: InvoiceSnapshotPayload): Buffer {
+  const copyTag = snapshot.isDuplicate ? ' [DUPLICATA]' : ' [ORIGINAL]';
   const lines: string[] = [
-    `${snapshot.hotelName} - ${snapshot.docType === 'CN' ? 'AVOIR' : snapshot.docType === 'REC' ? 'RECU' : 'FACTURE'} ${snapshot.invoiceNo}`,
+    `${snapshot.hotelName} - ${snapshot.docType === 'CN' ? 'AVOIR' : snapshot.docType === 'REC' ? 'RECU' : 'FACTURE'} ${snapshot.invoiceNo}${copyTag}`,
     `Date comptable: ${snapshot.businessDate} | Reservation: ${snapshot.confirmationNo} | Fenetre: ${snapshot.windowNo}`,
     `Payeur: ${snapshot.payerName}${snapshot.payerTaxId ? ` (NIF/TaxID: ${snapshot.payerTaxId})` : ''}`,
   ];
@@ -316,6 +356,10 @@ export function renderInvoicePdfBuffer(snapshot: InvoiceSnapshotPayload): Buffer
   lines.push(...wrapPdfLine(amountMention, 72));
   if (snapshot.fiscal) {
     lines.push(snapshot.fiscal.legalMention);
+  }
+
+  if (lines.length > 35) {
+    return buildMultipageAsciiPdfBuffer(paginateLines(lines, 34));
   }
 
   const logoOps = buildHelysLogoPdfOps(42, 782, 0.28);

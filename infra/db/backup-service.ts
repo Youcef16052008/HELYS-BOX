@@ -18,7 +18,9 @@ const MANIFEST_SUFFIX = '.manifest.json';
 const dbPathRegistry = new WeakMap<object, string>();
 
 export function registerDatabasePath(db: object, dbPath: string): void {
-  dbPathRegistry.set(db, resolve(dbPath));
+  // ':memory:' n'est pas un chemin fichier : le resolver de backup doit le
+  // reconnaître et refuser un backup auto plutôt que d'ouvrir /workspace/:memory:.
+  dbPathRegistry.set(db, dbPath === ':memory:' ? ':memory:' : resolve(dbPath));
 }
 
 export function getRegisteredDatabasePath(db: object): string | undefined {
@@ -27,7 +29,9 @@ export function getRegisteredDatabasePath(db: object): string | undefined {
 
 export function resolveAutoBackupDir(): string | null {
   const raw = process.env.HELYS_BACKUP_DIR?.trim();
-  return raw ? resolve(raw) : null;
+  if (raw) return resolve(raw);
+  if (process.env.NODE_ENV === 'test') return null;
+  return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'backups');
 }
 
 export function maybeCreateAutoBackupAfterNightAudit(db: DatabaseSync): WalSafeBackupResult | null {

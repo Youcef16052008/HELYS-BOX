@@ -15,6 +15,7 @@ import {
   walkInCheckIn,
 } from '../operations/frontdesk-service.ts';
 import { cancelCheckIn, roomMove } from '../operations/stay-changes-service.ts';
+import { modifyStayDates } from '../operations/stay-dates-service.ts';
 import {
   createOptionHoldReservation,
   releaseExpiredOptionHolds,
@@ -173,7 +174,7 @@ export function createOperationsRouter(
         releaseExpiredOptionHolds(db, {
           propertyId: resolveReqProp(req),
           actorUserId: req.actor!.userId,
-          nowIso: typeof req.body?.nowIso === 'string' ? req.body.nowIso : undefined,
+          now: typeof req.body?.nowIso === 'string' ? new Date(req.body.nowIso) : undefined,
         })
       );
     } catch (err) {
@@ -241,6 +242,7 @@ export function createOperationsRouter(
             ratePlanId: parsePositiveInt(body.ratePlanId, 'ratePlanId'),
             fixedRateMinor: body.fixedRateMinor ?? null,
             paymentMethod: body.paymentMethod,
+            paymentReference: typeof body.paymentReference === 'string' ? body.paymentReference : undefined,
             actorUserId: req.actor!.userId,
           }),
       });
@@ -308,6 +310,28 @@ export function createOperationsRouter(
             returnHkStatus: String(req.body?.returnHkStatus ?? '') as RoomMoveReturnHkStatus,
             reason: String(req.body?.reason ?? ''),
             actorUserId: req.actor!.userId,
+          }),
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 6b. Prolongation & Depart anticipe
+  router.patch('/inventory/reservations/:id/dates', requireRoles(...FRONTDESK_WRITE), (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveReqProp(req);
+      runIdempotentJson(db, req, res, {
+        propertyId,
+        actorUserId: req.actor!.userId,
+        defaultStatus: 200,
+        execute: () =>
+          modifyStayDates(db, {
+            reservationId: parsePositiveInt(req.params.id, 'id'),
+            propertyId,
+            actorUserId: req.actor!.userId,
+            newDepartureDate: String(req.body?.newDepartureDate ?? ''),
+            reasonCode: typeof req.body?.reasonCode === 'string' ? req.body.reasonCode : undefined,
           }),
       });
     } catch (err) {

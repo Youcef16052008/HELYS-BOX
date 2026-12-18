@@ -1,0 +1,9 @@
+node_modules
+diyafa/node_modules
+diyafa/dist
+.git
+data
+backups
+*.sqlite*
+.env
+.dev-session-secret

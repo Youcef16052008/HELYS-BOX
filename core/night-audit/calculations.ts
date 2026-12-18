@@ -26,8 +26,13 @@ export function computeDailyHotelKpis(input: DailyKpiInput): DailyHotelKpis {
   const totalRevenueMinor = roomRevenueMinor + otherRevenueMinor;
   const paymentsCollectedMinor = Math.trunc(input.paymentsCollectedMinor);
 
+  const effectiveOccupiedRooms = Math.min(occupiedRooms, sellableRooms);
   const occupancyPct =
-    sellableRooms > 0 ? Math.round((occupiedRooms / sellableRooms) * 10000) / 100 : 0;
+    sellableRooms > 0
+      ? Math.round((effectiveOccupiedRooms / sellableRooms) * 10_000) / 100
+      : occupiedRooms > 0
+        ? 100
+        : 0;
   const adrMinor = occupiedRooms > 0 ? Math.round(roomRevenueMinor / occupiedRooms) : 0;
   const revParMinor = sellableRooms > 0 ? Math.round(roomRevenueMinor / sellableRooms) : 0;
   const trevParMinor = sellableRooms > 0 ? Math.round(totalRevenueMinor / sellableRooms) : 0;

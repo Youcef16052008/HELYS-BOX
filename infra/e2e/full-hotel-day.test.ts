@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { computeStampDutyMinor } from '../../core/fiscal/dz-fiscal.ts';
 import type { StampDutyBracket } from '../../core/fiscal/dz-fiscal.ts';
-import { verifyLedgerHashChain } from '../assistant/ledger-hash.ts';
+import { verifyLedgerHashChain } from '../ledger/ledger-hash.ts';
 import { bootstrapCoreV2Database } from '../db/sqlite-bootstrap.ts';
 import { createWalSafeBackup } from '../db/backup-service.ts';
 import { createReservation } from '../inventory/reservation-service.ts';
@@ -192,7 +192,7 @@ test('E2E journee hotel complete : check-in societe, folio scinde, timbre espece
       actorRole: 'RECEPTION',
     });
     assert.equal(cashPayment.stampDutyMinor, expectedStampDutyMinor);
-    assert.ok(cashPayment.stampDutyEntryId > 0);
+    assert.ok(cashPayment.stampDutyEntryId !== null && cashPayment.stampDutyEntryId > 0);
 
     const timbreEntry = db
       .prepare(

@@ -82,7 +82,7 @@ export function AuthDetailDrawer({
         <div className="op-drawer-body">
           {ARCHITECTURE_PILLARS.map((item, idx) => {
             const isActive = idx === pillarIndex;
-            const itemContent = item[lang];
+            const itemContent = item[lang === 'ar' ? 'fr' : lang];
             return (
               <div
                 key={item.slot}

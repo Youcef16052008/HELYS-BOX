@@ -16,6 +16,7 @@ import {
   getManagerFlashReport,
   getTrialBalanceReport,
 } from '../night-audit/reports-service.ts';
+import { getScfAndG50Report } from '../night-audit/scf-report-service.ts';
 import { loadSecurityPolicyWithHash } from '../ledger/ledger-helpers.ts';
 import { resolveAuthorizedPropertyId, resolveReservationPropertyId } from '../inventory/db-tx.ts';
 import { readManagerPin } from './idempotency.ts';
@@ -95,7 +96,7 @@ export function createNightAuditRouter(db: DatabaseSync, options: NightAuditRout
   const FIXED_CHARGE_READ: readonly UserRole[] = ['ADMIN', 'MANAGER', 'RECEPTION', 'AUDITOR'];
   const FIXED_CHARGE_WRITE: readonly UserRole[] = ['ADMIN', 'MANAGER', 'RECEPTION'];
   const AUDIT_READ: readonly UserRole[] = ['ADMIN', 'MANAGER', 'RECEPTION', 'AUDITOR'];
-  const AUDIT_RUN: readonly UserRole[] = ['ADMIN', 'MANAGER', 'RECEPTION', 'AUDITOR'];
+  const AUDIT_RUN: readonly UserRole[] = ['ADMIN', 'MANAGER', 'RECEPTION'];
   const REPORTS_READ: readonly UserRole[] = ['ADMIN', 'MANAGER', 'AUDITOR'];
 
   const resolveReqProp = (req: AuthedRequest, source: 'query' | 'body' = 'query'): number => {
@@ -228,6 +229,24 @@ export function createNightAuditRouter(db: DatabaseSync, options: NightAuditRout
       const propertyId = resolveReqProp(req, 'query');
       const businessDate = typeof req.query.businessDate === 'string' ? req.query.businessDate : undefined;
       res.json(getAlgerianStatutoryReports(db, businessDate, propertyId));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/reports/scf-g50', requireRoles(...REPORTS_READ), (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveReqProp(req, 'query');
+      const startDate = typeof req.query.startDate === 'string' ? req.query.startDate : undefined;
+      const endDate = typeof req.query.endDate === 'string' ? req.query.endDate : undefined;
+      const out = getScfAndG50Report(db, propertyId, startDate, endDate);
+      if (req.query.format === 'csv') {
+        res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+        res.setHeader('Content-Disposition', 'attachment; filename="helys-scf-export.csv"');
+        res.send(out.csv);
+        return;
+      }
+      res.json(out);
     } catch (err) {
       sendError(res, err);
     }

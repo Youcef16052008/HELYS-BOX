@@ -42,9 +42,10 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
 
   const dict = AUTH_I18N[lang];
 
-  // Sync html lang and theme-color cleanly
+  // Sync html lang and dir (RTL for Arabic)
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   }, [lang]);
 
   // Panoramic background crossfade loop (28s)
@@ -131,6 +132,14 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
                 onClick={() => setLang('en')}
               >
                 EN
+              </button>
+              <button
+                type="button"
+                aria-pressed={lang === 'ar'}
+                className={`op-pill-btn ${lang === 'ar' ? 'active' : ''}`}
+                onClick={() => setLang('ar')}
+              >
+                AR
               </button>
             </div>
 

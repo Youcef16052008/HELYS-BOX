@@ -9,11 +9,12 @@
   --font-sans: 'Inter', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: 'Plus Jakarta Sans', 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  --emerald: #10B981;
-  --emerald-text: #34D399;
-  --emerald-soft: rgba(16, 185, 129, 0.14);
-  --amber: #F59E0B;
-  --red: #EF4444;
+  --emerald: #15803D;
+  --emerald-text: #4ADE80;
+  --emerald-soft: rgba(21, 128, 61, 0.14);
+  --amber: #D97706;
+  --red: #DC2626;
+  --hc-logo-color: #D4AF6A;
   --theme-dur: 360ms;
 
   position: relative;
@@ -100,6 +101,7 @@
   --error-bg: rgba(220, 38, 38, 0.08);
   --error-border: rgba(220, 38, 38, 0.28);
   --error-text: #991B1B;
+  --hc-logo-color: #0D343E;
 }
 
 .helys-auth-root button:focus-visible,

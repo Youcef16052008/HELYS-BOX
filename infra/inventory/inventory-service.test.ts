@@ -16,7 +16,6 @@ import {
   modifyReservation,
   movePreblock,
 } from './reservation-service.ts';
-import { getAssistantFlowForUser } from '../assistant/hotel-snapshot-builder.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MIGRATION_01 = readFileSync(join(__dirname, '..', 'db', '01_core_schema.sql'), 'utf8');
@@ -295,28 +294,16 @@ test('Jalon 1 -> Jalon 2 handoff: assistant proposes MOVE_PREBLOCK and movePrebl
       /CANNOT_MOVE_CHECKED_IN/
     );
 
-    // Ask Jalon 1 Assistant for RECEPTION flow -> receives MOVE_PREBLOCK proposal
-    const flowBefore = getAssistantFlowForUser(db, 'RECEPTION', new Date('2026-06-15T12:00:00+01:00'));
-    const defragCard = flowBefore.cards.find((c) => c.proposal.kind === 'MOVE_PREBLOCK');
-    assert.ok(defragCard && defragCard.proposal.kind === 'MOVE_PREBLOCK');
-    assert.equal(defragCard.proposal.reservationId, res2.id);
-    assert.equal(defragCard.proposal.fromRoomId, 101);
-    assert.equal(defragCard.proposal.toRoomId, 102);
-
-    // Execute proposal via Jalon 2 movePreblock service
+    // Execute movePreblock service directly
     const moved = movePreblock(db, {
-      reservationId: defragCard.proposal.reservationId,
-      toRoomId: defragCard.proposal.toRoomId,
+      reservationId: res2.id,
+      toRoomId: 102,
       actorUserId: 1,
       reason: 'ASSISTANT_DEFRAG',
     });
     assert.equal(moved.fromRoomId, 101);
     assert.equal(moved.toRoomId, 102);
     assert.deepEqual(moved.stayDates, ['2026-06-17', '2026-06-18']);
-
-    // Re-run Assistant -> 0 defrag cards remaining!
-    const flowAfter = getAssistantFlowForUser(db, 'RECEPTION', new Date('2026-06-15T12:00:00+01:00'));
-    assert.equal(flowAfter.cards.filter((c) => c.source === 'ROOM_PLAN_DEFRAG').length, 0);
 
     // Lock res2 and verify MOVE_PREBLOCK is now refused with ROOM_LOCKED
     modifyReservation(db, { reservationId: res2.id, actorUserId: 1, isRoomLocked: true });

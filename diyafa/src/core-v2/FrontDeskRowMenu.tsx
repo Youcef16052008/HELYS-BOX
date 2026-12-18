@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowRightLeft,
+  CalendarDays,
   ChevronDown,
   FileText,
   Lock,
@@ -10,6 +11,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { apiRequest, makeIdempotencyKey } from './api';
+import { StayDatesModal } from './StayDatesModal';
 
 export interface RowMenuReservation {
   id: number;
@@ -51,6 +53,7 @@ export function FrontDeskRowMenu({
   onNotify,
 }: FrontDeskRowMenuProps) {
   const [open, setOpen] = useState(false);
+  const [datesModalOpen, setDatesModalOpen] = useState(false);
   const [mode, setMode] = useState<'menu' | 'move' | 'reverse'>('menu');
   const [targetRoomId, setTargetRoomId] = useState<number>(cleanVacantRooms[0]?.id ?? 0);
   const [reason, setReason] = useState('');
@@ -70,8 +73,8 @@ export function FrontDeskRowMenu({
       onNotify(
         'ok',
         next
-          ? `Chambre ${reservation.roomNumber ?? ''} verrouillée (Do Not Move activé).`
-          : `Verrou Do Not Move levé pour ${reservation.confirmationNo}.`
+          ? `Chambre ${reservation.roomNumber ?? ''} verrouillÃ©e (Do Not Move activÃ©).`
+          : `Verrou Do Not Move levÃ© pour ${reservation.confirmationNo}.`
       );
       setOpen(false);
       onRefresh();
@@ -85,7 +88,7 @@ export function FrontDeskRowMenu({
   async function handleSubmitMove(e: React.FormEvent) {
     e.preventDefault();
     if (!targetRoomId) {
-      onNotify('err', 'Sélectionnez une chambre propre de destination.');
+      onNotify('err', 'SÃ©lectionnez une chambre propre de destination.');
       return;
     }
     setBusy(true);
@@ -99,7 +102,7 @@ export function FrontDeskRowMenu({
           reason: reason.trim() || 'Changement de chambre Front Desk',
         }),
       });
-      onNotify('ok', `${reservation.guestName} déplacé vers la chambre ${out.toRoomNumber}.`);
+      onNotify('ok', `${reservation.guestName} dÃ©placÃ© vers la chambre ${out.toRoomNumber}.`);
       setOpen(false);
       setMode('menu');
       setReason('');
@@ -123,13 +126,13 @@ export function FrontDeskRowMenu({
           reason: reason.trim() || 'Annulation Check-in Front Desk',
         }),
       });
-      onNotify('ok', `Check-in annulé pour ${reservation.confirmationNo}.`);
+      onNotify('ok', `Check-in annulÃ© pour ${reservation.confirmationNo}.`);
       setOpen(false);
       setMode('menu');
       setReason('');
       onRefresh();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Annulation Check-in refusée.');
+      onNotify('err', err instanceof Error ? err.message : 'Annulation Check-in refusÃ©e.');
     } finally {
       setBusy(false);
     }
@@ -143,7 +146,7 @@ export function FrontDeskRowMenu({
       );
       const targetWin = folio.windows.find((w) => w.entries.length > 0) ?? folio.windows[0];
       if (!targetWin) {
-        onNotify('err', 'Aucune fenêtre folio facturable.');
+        onNotify('err', 'Aucune fenÃªtre folio facturable.');
         return;
       }
       const inv = await apiRequest<{ id: number; invoiceNo: string }>('/invoices', {
@@ -151,11 +154,11 @@ export function FrontDeskRowMenu({
         headers: { 'Idempotency-Key': makeIdempotencyKey(`inv-${targetWin.id}`) },
         body: JSON.stringify({ folioWindowId: targetWin.id }),
       });
-      onNotify('ok', `Document ${inv.invoiceNo} généré · Ouvrez le folio pour le PDF.`);
+      onNotify('ok', `Document ${inv.invoiceNo} gÃ©nÃ©rÃ© Â· Ouvrez le folio pour le PDF.`);
       setOpen(false);
       onOpenFolio(reservation.id);
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur génération document.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur gÃ©nÃ©ration document.');
     } finally {
       setBusy(false);
     }
@@ -169,14 +172,14 @@ export function FrontDeskRowMenu({
           setOpen((v) => !v);
           setMode('menu');
         }}
-        className="h-8 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+        className="h-8 px-3 rounded-md border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
       >
         <span>I Want To...</span>
         <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
       </button>
 
       {open && (
-        <div className="absolute end-0 mt-1.5 w-72 rounded-xl border border-slate-200 bg-white shadow-xl z-40 p-2 space-y-1">
+        <div className="absolute end-0 mt-1.5 w-72 rounded-xl border border-[var(--hc-border)] bg-[var(--hc-bg-surface)] shadow-xl z-40 p-2 space-y-1">
           {mode === 'menu' && (
             <>
               <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -188,20 +191,20 @@ export function FrontDeskRowMenu({
                   setOpen(false);
                   onOpenFolio(reservation.id);
                 }}
-                className="w-full px-2.5 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 flex items-center gap-2 text-start"
+                className="w-full px-2.5 py-2 rounded-lg text-xs text-[var(--hc-text-1)] hover:bg-slate-100 flex items-center gap-2 text-start"
               >
                 <Receipt className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                <span>Facturer · Ouvrir le folio (F1 / F2)</span>
+                <span>Facturer Â· Ouvrir le folio (F1 / F2)</span>
               </button>
               {canWrite && isInHouse && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => void handleQuickInvoice()}
-                  className="w-full px-2.5 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 flex items-center gap-2 text-start"
+                  className="w-full px-2.5 py-2 rounded-lg text-xs text-[var(--hc-text-1)] hover:bg-slate-100 flex items-center gap-2 text-start"
                 >
-                  <FileText className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                  <span>Documents · Émettre facture PDF</span>
+                  <FileText className="w-3.5 h-3.5 text-[var(--hc-text-2)] shrink-0" />
+                  <span>Documents Â· Ã‰mettre facture PDF</span>
                 </button>
               )}
               {canWrite && onOpenPolice && (
@@ -211,10 +214,10 @@ export function FrontDeskRowMenu({
                     setOpen(false);
                     onOpenPolice(reservation.id);
                   }}
-                  className="w-full px-2.5 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 flex items-center gap-2 text-start"
+                  className="w-full px-2.5 py-2 rounded-lg text-xs text-[var(--hc-text-1)] hover:bg-slate-100 flex items-center gap-2 text-start"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                  <span>Documents · Fiche de police 24h (PDF/CSV)</span>
+                  <span>Documents Â· Fiche de police 24h (PDF/CSV)</span>
                 </button>
               )}
 
@@ -222,7 +225,7 @@ export function FrontDeskRowMenu({
                 <>
                   <div className="my-1 border-t border-slate-100" />
                   <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Modifier le séjour
+                    Modifier le sÃ©jour
                   </div>
                   <button
                     type="button"
@@ -231,20 +234,32 @@ export function FrontDeskRowMenu({
                       setTargetRoomId(cleanVacantRooms[0]?.id ?? 0);
                       setMode('move');
                     }}
-                    className="w-full px-2.5 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 disabled:opacity-45 flex items-center gap-2 text-start"
+                    className="w-full px-2.5 py-2 rounded-lg text-xs text-[var(--hc-text-1)] hover:bg-slate-100 disabled:opacity-45 flex items-center gap-2 text-start"
                   >
-                    <ArrowRightLeft className="w-3.5 h-3.5 text-slate-700 shrink-0" />
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--hc-text-2)] shrink-0" />
                     <span>
                       {reservation.doNotMove
-                        ? 'Déloger bloqué (Do Not Move)'
-                        : 'Déloger / Room Move'}
+                        ? 'DÃ©loger bloquÃ© (Do Not Move)'
+                        : 'DÃ©loger / Room Move'}
                     </span>
                   </button>
                   <button
                     type="button"
                     disabled={busy}
+                    onClick={() => {
+                      setOpen(false);
+                      setDatesModalOpen(true);
+                    }}
+                    className="w-full px-2.5 py-2 rounded-lg text-xs text-[var(--hc-text-1)] hover:bg-slate-100 flex items-center gap-2 text-start"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                    <span>Modifier dates (Prolonger / DÃ©part anticipÃ©)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
                     onClick={() => void handleToggleDoNotMove()}
-                    className="w-full px-2.5 py-2 rounded-lg text-xs text-slate-800 hover:bg-slate-100 flex items-center gap-2 text-start"
+                    className="w-full px-2.5 py-2 rounded-lg text-xs text-[var(--hc-text-1)] hover:bg-slate-100 flex items-center gap-2 text-start"
                   >
                     {reservation.doNotMove ? (
                       <Unlock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
@@ -273,11 +288,11 @@ export function FrontDeskRowMenu({
 
           {mode === 'move' && (
             <form onSubmit={handleSubmitMove} className="p-1.5 space-y-2">
-              <div className="text-xs font-semibold text-slate-900">Room Move · Ch. {reservation.roomNumber}</div>
+              <div className="text-xs font-semibold text-[var(--hc-text-1)]">Room Move Â· Ch. {reservation.roomNumber}</div>
               <select
                 value={targetRoomId}
                 onChange={(e) => setTargetRoomId(Number(e.target.value))}
-                className="w-full h-8 px-2 rounded-md border border-slate-300 text-xs bg-white font-mono-num"
+                className="w-full h-8 px-2 rounded-md border border-[var(--hc-border-strong)] text-xs bg-[var(--hc-bg-surface)] font-mono-num"
               >
                 {cleanVacantRooms.map((rm) => (
                   <option key={rm.id} value={rm.id}>
@@ -291,13 +306,13 @@ export function FrontDeskRowMenu({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Motif obligatoire (ex. bruit / upgrade)"
-                className="w-full h-8 px-2 rounded-md border border-slate-300 text-xs"
+                className="w-full h-8 px-2 rounded-md border border-[var(--hc-border-strong)] text-xs"
               />
               <div className="flex items-center justify-end gap-1.5">
                 <button
                   type="button"
                   onClick={() => setMode('menu')}
-                  className="h-7 px-2.5 rounded-md border border-slate-200 text-xs text-slate-600"
+                  className="h-7 px-2.5 rounded-md border border-[var(--hc-border)] text-xs text-[var(--hc-text-2)]"
                 >
                   Retour
                 </button>
@@ -306,7 +321,7 @@ export function FrontDeskRowMenu({
                   disabled={busy}
                   className="h-7 px-3 rounded-md bg-slate-900 text-white text-xs font-medium"
                 >
-                  Déplacer
+                  DÃ©placer
                 </button>
               </div>
             </form>
@@ -314,20 +329,20 @@ export function FrontDeskRowMenu({
 
           {mode === 'reverse' && (
             <form onSubmit={handleSubmitReverseCi} className="p-1.5 space-y-2">
-              <div className="text-xs font-semibold text-rose-800">Reverse Check-in · {reservation.confirmationNo}</div>
+              <div className="text-xs font-semibold text-rose-800">Reverse Check-in Â· {reservation.confirmationNo}</div>
               <input
                 type="text"
                 required
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Motif obligatoire (ex. erreur dossier)"
-                className="w-full h-8 px-2 rounded-md border border-slate-300 text-xs"
+                className="w-full h-8 px-2 rounded-md border border-[var(--hc-border-strong)] text-xs"
               />
               <div className="flex items-center justify-end gap-1.5">
                 <button
                   type="button"
                   onClick={() => setMode('menu')}
-                  className="h-7 px-2.5 rounded-md border border-slate-200 text-xs text-slate-600"
+                  className="h-7 px-2.5 rounded-md border border-[var(--hc-border)] text-xs text-[var(--hc-text-2)]"
                 >
                   Retour
                 </button>
@@ -342,6 +357,20 @@ export function FrontDeskRowMenu({
             </form>
           )}
         </div>
+      )}
+
+      {datesModalOpen && (
+        <StayDatesModal
+          reservationId={reservation.id}
+          confirmationNo={reservation.confirmationNo}
+          guestName={reservation.guestName}
+          arrivalDate={reservation.arrivalDate}
+          currentDepartureDate={reservation.departureDate}
+          businessDate={businessDate}
+          onClose={() => setDatesModalOpen(false)}
+          onUpdated={onRefresh}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

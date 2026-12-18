@@ -1,14 +1,15 @@
 node_modules/
 dist/
-*.sqlite
-*.sqlite-wal
-*.sqlite-shm
+data/
+*.sqlite*
+backups/
+uploads/
+.dev-session-secret
+data/.dev-session-secret
 .tmp-tests/
 logs/
 .env
 _legacy_archive/
 .aistudio/
 ocr-tessdata/
-data/backups/
-data/.dev-session-secret
 

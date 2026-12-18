@@ -8,7 +8,7 @@ import type {
   LedgerEntryType,
   RoutingRuleRecord,
 } from '../../core/ledger/types.ts';
-import { insertAuditLog, withTransaction } from '../inventory/db-tx.ts';
+import { insertAuditLog, hasColumn, hasTable, withTransaction } from '../inventory/db-tx.ts';
 
 export function loadReservationFolio(db: DatabaseSync, reservationId: number) {
   const row = db
@@ -235,4 +235,33 @@ export function getFolioSummary(db: DatabaseSync, reservationId: number): FolioS
     windows: windowSummaries,
     totalBalanceMinor: computeBalanceMinor(windowSummaries.map((w) => w.balanceMinor)),
   };
+}
+
+/**
+ * True si la fenetre possede une facture finale (INV/CN). Apres emission,
+ * aucune nouvelle prestation/encaissement ne doit modifier le document imprime:
+ * les corrections passent par un AVOIR (CN) ou par des AJUSTEMENTS/AVOIR lies.
+ */
+export function hasFinalInvoice(db: DatabaseSync, folioWindowId: number): boolean {
+  if (!hasTable(db, 'invoices')) return false;
+  if (hasColumn(db, 'invoices', 'is_final')) {
+    const row = db
+      .prepare(`SELECT id FROM invoices WHERE folio_window_id = ? AND is_final = 1 LIMIT 1`)
+      .get(folioWindowId) as { id: number } | undefined;
+    return row !== undefined;
+  }
+  if (hasColumn(db, 'invoices', 'doc_type')) {
+    const row = db
+      .prepare(
+        `SELECT id FROM invoices
+         WHERE folio_window_id = ? AND UPPER(doc_type) IN ('INV', 'CN')
+         LIMIT 1`
+      )
+      .get(folioWindowId) as { id: number } | undefined;
+    return row !== undefined;
+  }
+  const row = db
+    .prepare(`SELECT id FROM invoices WHERE folio_window_id = ? LIMIT 1`)
+    .get(folioWindowId) as { id: number } | undefined;
+  return row !== undefined;
 }

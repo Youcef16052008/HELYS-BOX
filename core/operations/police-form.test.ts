@@ -116,3 +116,16 @@ test('renderPoliceRegisterCsv exports UTF-8 CSV and neutralizes spreadsheet form
   assert.ok(csv.includes(',OUI,'));
   assert.ok(csv.includes(',NON,'));
 });
+
+test('FIN-025: une date de naissance impossible ou future rend la fiche incomplete', () => {
+  const invalidDates = ['2026-02-30', '2023-02-29', '2099-01-01', '1800-01-01', '1988-13-01', ''];
+  for (const birthDate of invalidDates) {
+    const guest: PoliceGuestFields = { ...COMPLETE_GUEST, birthDate };
+    const result = evaluatePoliceCompleteness(guest);
+    assert.equal(result.isComplete, false, `birthDate=${birthDate} doit être refusé`);
+    assert.ok(result.missingFields.includes('birthDate'), `birthDate=${birthDate} manquant`);
+  }
+
+  const valid: PoliceGuestFields = { ...COMPLETE_GUEST, birthDate: '1988-05-12' };
+  assert.equal(evaluatePoliceCompleteness(valid).isComplete, true);
+});

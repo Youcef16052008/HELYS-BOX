@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { nowAlgiersIso } from '../../core/operations/fsm.ts';
-import type { CreateReservationInput, ReservationResult } from '../../core/inventory/types.ts';
+import type { CreateReservationInput, ReservationSummaryResult } from '../../core/inventory/types.ts';
 import { createReservation } from '../inventory/reservation-service.ts';
 import { hasColumn, insertAuditLog, resolveReservationPropertyId, withTransaction } from '../inventory/db-tx.ts';
 
@@ -9,7 +9,7 @@ export interface OptionHoldInput extends CreateReservationInput {
   readonly holdExpiresAt: string;
 }
 
-export interface OptionHoldResult extends ReservationResult {
+export interface OptionHoldResult extends Omit<ReservationSummaryResult, 'status'> {
   readonly status: 'OPTION_HOLD';
   readonly holdExpiresAt: string;
 }

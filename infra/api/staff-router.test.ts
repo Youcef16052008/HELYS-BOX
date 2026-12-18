@@ -454,10 +454,13 @@ test('3) PATCH /auth/password : chaque role change son propre mot de passe, sans
       });
       assert.equal(mgrLogin.status, 200);
 
+      // --- Re-connexion avec le nouveau mot de passe (l'ancien token est revoque)
+      const freshRecToken = await loginAs(baseUrl, 'sofia.self', 'Sofia!2026-Changed');
+
       // --- Mauvais mot de passe actuel : refuse.
       const badCurrent = await fetch(`${baseUrl}/auth/password`, {
         method: 'PATCH',
-        headers: { ...jsonHeaders, authorization: `Bearer ${recToken}` },
+        headers: { ...jsonHeaders, authorization: `Bearer ${freshRecToken}` },
         body: JSON.stringify({ currentPassword: 'PasLeBon!2026-x', newPassword: 'Sofia!2026-Other' }),
       });
       assert.equal(badCurrent.status, 401, 'un mauvais mot de passe actuel doit etre refuse');
@@ -465,7 +468,7 @@ test('3) PATCH /auth/password : chaque role change son propre mot de passe, sans
       // --- Mot de passe trop court : refuse.
       const weak = await fetch(`${baseUrl}/auth/password`, {
         method: 'PATCH',
-        headers: { ...jsonHeaders, authorization: `Bearer ${recToken}` },
+        headers: { ...jsonHeaders, authorization: `Bearer ${freshRecToken}` },
         body: JSON.stringify({ currentPassword: 'Sofia!2026-Changed', newPassword: 'abc' }),
       });
       assert.equal(weak.status, 400);

@@ -109,12 +109,12 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
       setManagerPin('');
       onNotify(
         'ok',
-        `Clôture ${out.businessDate} scellée (SHA-256) · ${out.summary.roomNightsPostedCount} nuitée(s) postée(s), date basculée au jour suivant.`
+        `ClÃ´ture ${out.businessDate} scellÃ©e (SHA-256) Â· ${out.summary.roomNightsPostedCount} nuitÃ©e(s) postÃ©e(s), date basculÃ©e au jour suivant.`
       );
       onRefresh();
       await loadAuditState();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Échec exécution Night Audit.');
+      onNotify('err', err instanceof Error ? err.message : 'Ã‰chec exÃ©cution Night Audit.');
     } finally {
       setRunning(false);
     }
@@ -123,20 +123,20 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <section className="lg:col-span-8 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl p-5 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-base font-semibold text-slate-900">
-                Pré-contrôle de clôture de nuit
+              <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">
+                PrÃ©-contrÃ´le de clÃ´ture de nuit
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Bascule atomique :{' '}
-                <span className="font-mono-num font-medium text-slate-800">
+                <span className="font-mono-num font-medium text-[var(--hc-text-1)]">
                   {precheck?.businessDate ?? bootstrap.hotelState.currentBusinessDate}
                 </span>{' '}
-                →{' '}
-                <span className="font-mono-num font-medium text-slate-800">
-                  {precheck?.nextBusinessDate ?? '—'}
+                â†’{' '}
+                <span className="font-mono-num font-medium text-[var(--hc-text-1)]">
+                  {precheck?.nextBusinessDate ?? 'â€”'}
                 </span>
               </p>
             </div>
@@ -148,7 +148,7 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
                 className="h-10 px-4 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-sm font-medium inline-flex items-center gap-2 whitespace-nowrap"
               >
                 <MoonStar className="w-4 h-4" />
-                {running ? 'Clôture en cours...' : 'Exécuter le Night Audit'}
+                {running ? 'ClÃ´ture en cours...' : 'ExÃ©cuter le Night Audit'}
               </button>
             )}
           </div>
@@ -157,14 +157,14 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
             <>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
                 <div>
-                  <div className="text-xs text-slate-500">Nuitées à poster</div>
-                  <div className="font-mono-num text-xl font-semibold text-slate-900 mt-0.5">
+                  <div className="text-xs text-slate-500">NuitÃ©es Ã  poster</div>
+                  <div className="font-mono-num text-xl font-semibold text-[var(--hc-text-1)] mt-0.5">
                     {precheck.inHouseToPostCount}
                   </div>
                 </div>
                 <div>
                   <div className="text-xs text-slate-500">Charges fixes</div>
-                  <div className="font-mono-num text-xl font-semibold text-slate-900 mt-0.5">
+                  <div className="font-mono-num text-xl font-semibold text-[var(--hc-text-1)] mt-0.5">
                     {precheck.fixedChargesDueCount}
                   </div>
                 </div>
@@ -175,7 +175,7 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
                   </div>
                 </div>
                 <div>
-                  <div className="text-xs text-slate-500">Arrivées No-Show</div>
+                  <div className="text-xs text-slate-500">ArrivÃ©es No-Show</div>
                   <div className="font-mono-num text-xl font-semibold text-amber-700 mt-0.5">
                     {precheck.pendingArrivals.length}
                   </div>
@@ -184,46 +184,46 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
 
               {precheck.blockers.length > 0 && (
                 <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 space-y-1">
-                  <div className="font-semibold">Blocages avant clôture</div>
+                  <div className="font-semibold">Blocages avant clÃ´ture</div>
                   {precheck.blockers.map((b) => (
-                    <div key={b}>· {b}</div>
+                    <div key={b}>Â· {b}</div>
                   ))}
                 </div>
               )}
 
               {precheck.warnings.length > 0 && (
                 <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
-                  <div className="font-semibold">Actions automatiques lors de la clôture</div>
+                  <div className="font-semibold">Actions automatiques lors de la clÃ´ture</div>
                   {precheck.warnings.map((w) => (
-                    <div key={w}>· {w}</div>
+                    <div key={w}>Â· {w}</div>
                   ))}
                 </div>
               )}
 
               {canExecute && (
-                <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-100 text-xs text-slate-700">
+                <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-slate-100 text-xs text-[var(--hc-text-2)]">
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={chargeNoShow}
                       onChange={(e) => setChargeNoShow(e.target.checked)}
-                      className="rounded border-slate-300 text-teal-700"
+                      className="rounded border-[var(--hc-border-strong)] text-teal-700"
                     />
-                    Facturer la 1ère nuit en pénalité sur les No-Shows
+                    Facturer la 1Ã¨re nuit en pÃ©nalitÃ© sur les No-Shows
                   </label>
                   <label className="inline-flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={allowOverdue}
                       onChange={(e) => setAllowOverdue(e.target.checked)}
-                      className="rounded border-slate-300 text-teal-700"
+                      className="rounded border-[var(--hc-border-strong)] text-teal-700"
                     />
-                    Autoriser clôture malgré départs en retard (tracé en alerte direction)
+                    Autoriser clÃ´ture malgrÃ© dÃ©parts en retard (tracÃ© en alerte direction)
                   </label>
                   {allowOverdue && (user.role === 'RECEPTION' || user.role === 'AUDITOR') && (
                     <div className="flex items-center gap-2">
-                      <label htmlFor="na-manager-pin" className="text-[11px] font-medium text-slate-600">
-                        PIN Gérant (dérogation)
+                      <label htmlFor="na-manager-pin" className="text-[11px] font-medium text-[var(--hc-text-2)]">
+                        PIN GÃ©rant (dÃ©rogation)
                       </label>
                       <input
                         id="na-manager-pin"
@@ -231,7 +231,7 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
                         value={managerPin}
                         onChange={(e) => setManagerPin(e.target.value)}
                         placeholder="PIN requis"
-                        className="h-8 w-32 px-2.5 rounded-lg border border-slate-300 text-xs"
+                        className="h-8 w-32 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-xs"
                       />
                     </div>
                   )}
@@ -241,23 +241,23 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
           )}
         </section>
 
-        <section className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+        <section className="lg:col-span-4 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl p-5 space-y-3">
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-teal-700" />
-            <h2 className="font-display text-base font-semibold text-slate-900">Intégrité SHA-256</h2>
+            <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">IntÃ©gritÃ© SHA-256</h2>
           </div>
           {chain ? (
-            <div className="space-y-2 text-xs text-slate-600">
+            <div className="space-y-2 text-xs text-[var(--hc-text-2)]">
               <div className="text-sm font-semibold text-emerald-700">
-                {chain.valid ? 'Chaîne comptable et clôtures intègres' : `Anomalie : ${chain.error}`}
+                {chain.valid ? 'ChaÃ®ne comptable et clÃ´tures intÃ¨gres' : `Anomalie : ${chain.error}`}
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-100">
-                <span>Clôtures scellées vérifiées</span>
-                <span className="font-mono-num font-semibold text-slate-900">{chain.checkedRunsCount}</span>
+                <span>ClÃ´tures scellÃ©es vÃ©rifiÃ©es</span>
+                <span className="font-mono-num font-semibold text-[var(--hc-text-1)]">{chain.checkedRunsCount}</span>
               </div>
               <div className="flex justify-between">
-                <span>Écritures grand-livre vérifiées</span>
-                <span className="font-mono-num font-semibold text-slate-900">{chain.ledgerCheckedCount}</span>
+                <span>Ã‰critures grand-livre vÃ©rifiÃ©es</span>
+                <span className="font-mono-num font-semibold text-[var(--hc-text-1)]">{chain.ledgerCheckedCount}</span>
               </div>
               <div className="flex justify-between">
                 <span>Grand-livre immuable</span>
@@ -267,28 +267,28 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
               </div>
             </div>
           ) : (
-            <p className="text-xs text-slate-500">Vérification en cours...</p>
+            <p className="text-xs text-slate-500">VÃ©rification en cours...</p>
           )}
         </section>
       </div>
 
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200">
-          <h2 className="font-display text-base font-semibold text-slate-900">Historique des clôtures scellées</h2>
+      <section className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[var(--hc-border)]">
+          <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">Historique des clÃ´tures scellÃ©es</h2>
         </div>
         {runs.length === 0 ? (
-          <div className="p-6 text-sm text-slate-500">Aucune clôture exécutée pour le moment.</div>
+          <div className="p-6 text-sm text-slate-500">Aucune clÃ´ture exÃ©cutÃ©e pour le moment.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+              <thead className="bg-[var(--hc-bg-canvas)] border-b border-[var(--hc-border)] text-xs text-[var(--hc-text-2)]">
                 <tr>
-                  <th className="text-left font-medium px-5 py-2.5">Journée</th>
+                  <th className="text-left font-medium px-5 py-2.5">JournÃ©e</th>
                   <th className="text-right font-medium px-4 py-2.5">OCC%</th>
-                  <th className="text-right font-medium px-4 py-2.5">Nuitées</th>
+                  <th className="text-right font-medium px-4 py-2.5">NuitÃ©es</th>
                   <th className="text-right font-medium px-4 py-2.5">CA Chambres</th>
-                  <th className="text-right font-medium px-4 py-2.5">Taxe séjour</th>
-                  <th className="text-right font-medium px-4 py-2.5">Équilibre</th>
+                  <th className="text-right font-medium px-4 py-2.5">Taxe sÃ©jour</th>
+                  <th className="text-right font-medium px-4 py-2.5">Ã‰quilibre</th>
                   <th className="text-right font-medium px-4 py-2.5">No-Shows</th>
                   <th className="text-left font-medium px-5 py-2.5">Empreinte SHA-256</th>
                 </tr>
@@ -296,13 +296,13 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
               <tbody className="divide-y divide-slate-100 text-xs">
                 {runs.map((r) => (
                   <tr key={r.id}>
-                    <td className="px-5 py-3 font-mono-num font-semibold text-slate-900">{r.businessDate}</td>
+                    <td className="px-5 py-3 font-mono-num font-semibold text-[var(--hc-text-1)]">{r.businessDate}</td>
                     <td className="px-4 py-3 text-right font-mono-num">{r.summary.kpis.occupancyPct}%</td>
                     <td className="px-4 py-3 text-right font-mono-num">{r.summary.roomNightsPostedCount}</td>
-                    <td className="px-4 py-3 text-right font-mono-num font-medium text-slate-900">
+                    <td className="px-4 py-3 text-right font-mono-num font-medium text-[var(--hc-text-1)]">
                       {formatDzd(r.summary.kpis.roomRevenueMinor ?? r.summary.roomRevenueMinor, cur)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono-num text-slate-700">
+                    <td className="px-4 py-3 text-right font-mono-num text-[var(--hc-text-2)]">
                       {formatDzd(r.summary.touristTaxMinor ?? 0, cur)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono-num text-emerald-700">
@@ -310,7 +310,7 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
                     </td>
                     <td className="px-4 py-3 text-right font-mono-num">{r.summary.noShowsMarkedCount}</td>
                     <td className="px-5 py-3 font-mono-num text-slate-500">
-                      {r.auditHash ? `${r.auditHash.slice(0, 18)}…` : '—'}
+                      {r.auditHash ? `${r.auditHash.slice(0, 18)}â€¦` : 'â€”'}
                     </td>
                   </tr>
                 ))}

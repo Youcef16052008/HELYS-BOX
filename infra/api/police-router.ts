@@ -5,6 +5,8 @@ import {
   renderPoliceFormPdfBuffer,
   renderPoliceRegisterCsv,
 } from '../../core/operations/police-form.ts';
+import { renderPoliceFormPdfUnicode } from '../../core/pdf/unicode-pdf.ts';
+import { markPoliceDeclarationDeposited } from '../operations/police-declare-service.ts';
 import type { UserRole } from '../../core/operations/types.ts';
 import { resolveAuthorizedPropertyId } from '../inventory/db-tx.ts';
 import {
@@ -26,12 +28,16 @@ function parsePositiveInt(raw: unknown, field: string): number {
 }
 
 function resolveOptionalPropertyId(req: AuthedRequest, source: 'query' | 'body'): number | undefined {
+  const body = req.body as { propertyId?: unknown } | undefined;
   const raw =
     source === 'query'
       ? req.query.propertyId
-      : (req.body as { propertyId?: unknown } | undefined)?.propertyId;
-  if (raw === undefined || raw === null || raw === '') return undefined;
-  return parsePositiveInt(raw, 'propertyId');
+      : body?.propertyId ?? req.header('x-property-id');
+  // Le client envoie X-Property-Id par défaut : sans cela, on retombe sur la
+  // propriété active globale au lieu du contexte réellement sélectionné.
+  const value = raw ?? req.header('x-property-id');
+  if (value === undefined || value === null || value === '') return undefined;
+  return parsePositiveInt(value, 'propertyId');
 }
 
 function safeFilenamePart(value: string): string {
@@ -139,7 +145,7 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
     }
   });
 
-  router.get('/police/reservations/:reservationId/pdf', (req: AuthedRequest, res: Response) => {
+  router.get('/police/reservations/:reservationId/pdf', async (req: AuthedRequest, res: Response) => {
     try {
       const propertyId = resolveAuthorizedPropertyId(
         db,
@@ -148,7 +154,10 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
       );
       const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
       const record = getReservationPoliceRecord(db, reservationId, propertyId);
-      const pdfBuffer = renderPoliceFormPdfBuffer(record);
+      const needsUnicode = Array.from(JSON.stringify(record)).some((ch) => ch.charCodeAt(0) > 255);
+      const pdfBuffer = needsUnicode
+        ? await renderPoliceFormPdfUnicode(record).catch(() => renderPoliceFormPdfBuffer(record))
+        : renderPoliceFormPdfBuffer(record);
       const filePart = safeFilenamePart(record.confirmationNo);
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="fiche-police-${filePart}.pdf"`);
@@ -172,6 +181,25 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="fiche-police-${filePart}.csv"`);
       res.send(csv);
+    } catch (err) {
+      sendApiError(res, err);
+    }
+  });
+
+  router.post('/police/reservations/:reservationId/declare', (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveAuthorizedPropertyId(
+        db,
+        req.actor!.userId,
+        resolveOptionalPropertyId(req, 'body')
+      );
+      const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
+      const out = markPoliceDeclarationDeposited(db, {
+        reservationId,
+        propertyId,
+        actorUserId: req.actor!.userId,
+      });
+      res.json(out);
     } catch (err) {
       sendApiError(res, err);
     }

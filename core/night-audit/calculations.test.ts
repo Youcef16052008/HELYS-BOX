@@ -99,3 +99,46 @@ test('evaluatePrecheckReadiness blocks duplicates and overdue departures unless 
   assert.equal(alreadyDone.canRun, false);
   assert.ok(alreadyDone.blockers.some((b) => b.includes('NIGHT_AUDIT_ALREADY_COMPLETED')));
 });
+
+
+test('LOG-04: l occupation est plafonnée à 100 % et le caisse négative reste visible', () => {
+  const overbooked = computeDailyHotelKpis({
+    totalActiveRooms: 50,
+    oooRooms: 5, // 45 vendables
+    occupiedRooms: 48,
+    roomRevenueMinor: 450_000,
+    otherRevenueMinor: 0,
+    paymentsCollectedMinor: 0,
+    totalStayNights: 48,
+    stayCount: 48,
+  });
+  assert.equal(overbooked.sellableRooms, 45);
+  assert.equal(overbooked.occupancyPct, 100); // et non 106.67
+
+  const zeroCapacityRevenue = computeDailyHotelKpis({
+    totalActiveRooms: 5,
+    oooRooms: 5,
+    occupiedRooms: 3,
+    roomRevenueMinor: 300_000,
+    otherRevenueMinor: 0,
+    paymentsCollectedMinor: 0,
+    totalStayNights: 3,
+    stayCount: 1,
+  });
+  assert.equal(zeroCapacityRevenue.sellableRooms, 0);
+  assert.equal(zeroCapacityRevenue.occupancyPct, 100);
+  assert.equal(zeroCapacityRevenue.adrMinor, 100_000);
+
+  const negativeDay = computeDailyHotelKpis({
+    totalActiveRooms: 10,
+    oooRooms: 0,
+    occupiedRooms: 2,
+    roomRevenueMinor: -50_000,
+    otherRevenueMinor: 0,
+    paymentsCollectedMinor: 0,
+    totalStayNights: 2,
+    stayCount: 2,
+  });
+  assert.equal(negativeDay.adrMinor, -25_000);
+  assert.equal(negativeDay.revParMinor, -5_000);
+});

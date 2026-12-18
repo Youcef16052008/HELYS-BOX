@@ -99,20 +99,38 @@ function queryPeriodFinancials(
     )
     .get(...propertyIds, window.start, window.end) as { cnt: number };
 
-  const postedRoomRow = db
+  // Revenue is recognised per SERVED night (stay_date), capped at the window end
+  // (the property business date), and keyed on the night's own posting date.
+  // A room night posted early for a future stay is therefore not recognised in an
+  // earlier period, and prepaid future nights cannot inflate the current day.
+  const servedRoomRow = db
     .prepare(
       `SELECT COALESCE(SUM(le.amount_minor), 0) AS total
-       FROM ledger_entries le
-       JOIN folio_windows fw ON fw.id = le.folio_window_id
-       JOIN folios f ON f.id = fw.folio_id
-       JOIN reservations r ON r.id = f.reservation_id
+       FROM reservation_nights rn
+       JOIN reservations r ON r.id = rn.reservation_id
+       JOIN folios f ON f.reservation_id = r.id
+       JOIN folio_windows fw ON fw.folio_id = f.id
+       JOIN ledger_entries le ON le.folio_window_id = fw.id
        JOIN transaction_codes tc ON tc.id = le.transaction_code_id
        WHERE r.property_id IN (${ph})
-         AND le.business_date BETWEEN ? AND ?
+         AND rn.stay_date BETWEEN ? AND ?
+         AND rn.stay_date <= ?
+         AND rn.status IN ('IN_HOUSE', 'COMPLETED')
+         AND r.status NOT IN ('CANCELLED', 'NO_SHOW')
          AND le.entry_type IN ('POSTING', 'ADJUSTMENT', 'VOID')
-         AND tc.code = 'ROOM'`
+         AND tc.code = 'ROOM'
+         AND COALESCE(
+           CASE
+             WHEN le.reference GLOB 'STAY:ROOM:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+               THEN substr(le.reference, 11)
+             WHEN le.reference GLOB 'NA:ROOM:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+               THEN substr(le.reference, 8)
+             ELSE le.business_date
+           END,
+           le.business_date
+         ) = rn.stay_date`
     )
-    .get(...propertyIds, window.start, window.end) as { total: number };
+    .get(...propertyIds, window.start, window.end, window.end) as { total: number };
 
   const unpostedRoomRow = db
     .prepare(
@@ -137,7 +155,9 @@ function queryPeriodFinancials(
     )
     .get(...propertyIds, window.start, window.end) as { total: number };
 
-  const accommodationRevenueMinor = Math.max(0, postedRoomRow.total + unpostedRoomRow.total);
+  // Signed totals: a day with more credits/refunds than charges must show a
+  // negative net revenue, never a clamped zero.
+  const accommodationRevenueMinor = servedRoomRow.total + unpostedRoomRow.total;
 
   // Strictly non-bar extras (BKF, REST, LND, CONF, excluding ROOM)
   const extrasRow = db
@@ -156,7 +176,7 @@ function queryPeriodFinancials(
     )
     .get(...propertyIds, window.start, window.end) as { total: number };
 
-  const restaurantExtrasRevenueMinor = Math.max(0, extrasRow.total);
+  const restaurantExtrasRevenueMinor = extrasRow.total;
   const totalRevenueMinor = accommodationRevenueMinor + restaurantExtrasRevenueMinor;
 
   const collectionsRow = db
@@ -173,7 +193,7 @@ function queryPeriodFinancials(
     .get(...propertyIds, window.start, window.end) as { total: number };
 
   const soldNights = soldRow.cnt;
-  const collectionsMinor = Math.max(0, collectionsRow.total);
+  const collectionsMinor = collectionsRow.total;
 
   return {
     soldNights,
@@ -186,6 +206,18 @@ function queryPeriodFinancials(
     adrMinor: computeAdrMinor(accommodationRevenueMinor, soldNights),
     revparMinor: computeRevparMinor(accommodationRevenueMinor, availableRoomNights),
   };
+}
+
+/**
+ * Date de consolidation du tableau de bord : on aligne sur la date la plus
+ * ancienne des propriétés autorisées pour qu'un écart de clôture ne mélange
+ * jamais des journées comptables différentes dans un même consolidé.
+ */
+export function resolveDashboardBusinessDate(
+  targetProps: ReadonlyArray<{ readonly currentBusinessDate: string }>
+): string {
+  if (targetProps.length === 0) throw new Error('DASHBOARD_NO_PROPERTY: aucune propriété autorisée.');
+  return targetProps.map((p) => p.currentBusinessDate).sort()[0]!;
 }
 
 export function buildDashboardSummary(
@@ -212,11 +244,9 @@ export function buildDashboardSummary(
       : params.authorizedProperties.filter((p) => p.id === params.selectedPropertyId);
 
   const propertyIds = targetProps.map((p) => p.id);
-  const businessDate =
-    targetProps[0]?.currentBusinessDate ??
-    (db.prepare(`SELECT current_business_date FROM hotel_state WHERE id = 1`).get() as {
-      current_business_date: string;
-    }).current_business_date;
+  // Consolidation alignée sur la date la plus ancienne : un écart de clôture
+  // entre hôtels ne doit pas mélanger des journées comptables différentes.
+  const businessDate = resolveDashboardBusinessDate(targetProps);
 
   const windows = buildComparisonWindows(businessDate, params.period);
   const operationsLive = queryOperationsLive(db, propertyIds, businessDate);
@@ -245,14 +275,14 @@ export function buildDashboardSummary(
 
   const series = windows.seriesWindows.map((sw) => {
     const c = queryPeriodFinancials(db, propertyIds, sw.current);
-    const p = queryPeriodFinancials(db, propertyIds, sw.previous);
+    const p = sw.previous ? queryPeriodFinancials(db, propertyIds, sw.previous) : null;
     return {
       key: sw.key,
       label: sw.label,
       currentRevenueMinor: c.totalRevenueMinor,
-      previousRevenueMinor: p.totalRevenueMinor,
+      previousRevenueMinor: p?.totalRevenueMinor ?? 0,
       currentOccupancyPct: c.occupancyPct,
-      previousOccupancyPct: p.occupancyPct,
+      previousOccupancyPct: p?.occupancyPct ?? 0,
     };
   });
 

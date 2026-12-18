@@ -85,7 +85,7 @@ export function getManagerFlashReport(
       ? db
           .prepare(
             `SELECT COUNT(*) AS stay_count,
-                    COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 ELSE CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) END), 0) AS total_nights
+                    COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 WHEN r.status = 'CHECKED_OUT' THEN CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) ELSE CAST(julianday(?) - julianday(r.arrival_date) AS INTEGER) + 1 END), 0) AS total_nights
              FROM reservations r
              WHERE r.property_id = ?
                AND r.id IN (
@@ -93,18 +93,18 @@ export function getManagerFlashReport(
                  WHERE rn.stay_date = ? AND rn.status IN ('IN_HOUSE', 'COMPLETED')
                ) AND r.status IN ('CHECKED_IN', 'CHECKED_OUT')`
           )
-          .get(propertyId, bdate)
+          .get(propertyId, bdate, bdate)
       : db
           .prepare(
             `SELECT COUNT(*) AS stay_count,
-                    COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 ELSE CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) END), 0) AS total_nights
+                    COALESCE(SUM(CASE WHEN r.is_day_use = 1 THEN 1 WHEN r.status = 'CHECKED_OUT' THEN CAST(julianday(r.departure_date) - julianday(r.arrival_date) AS INTEGER) ELSE CAST(julianday(?) - julianday(r.arrival_date) AS INTEGER) + 1 END), 0) AS total_nights
              FROM reservations r
              WHERE r.id IN (
                SELECT DISTINCT rn.reservation_id FROM reservation_nights rn
                WHERE rn.stay_date = ? AND rn.status IN ('IN_HOUSE', 'COMPLETED')
              ) AND r.status IN ('CHECKED_IN', 'CHECKED_OUT')`
           )
-          .get(bdate)
+          .get(bdate, bdate)
   ) as { stay_count: number; total_nights: number };
 
   const rev = (

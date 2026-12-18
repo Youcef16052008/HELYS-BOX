@@ -24,6 +24,13 @@ export type UiLayoutId =
   | 'floating-dock'
   | 'reception-pro';
 export type UiThemePref = 'dark' | 'light' | 'system';
+export type UiColorPalette =
+  | 'petrol-signature'
+  | 'emerald-alabaster'
+  | 'slate-mint'
+  | 'graphite-sage'
+  | 'pulse-lime'
+  | 'monochrome';
 export type UiLocale = 'fr' | 'ar' | 'en';
 export type UiTextSize = 'standard' | 'comfort' | 'large';
 export type UiDensity = 'standard' | 'compact';
@@ -31,6 +38,7 @@ export type UiDensity = 'standard' | 'compact';
 export interface UserUiPreferences {
   readonly layout: UiLayoutId;
   readonly theme: UiThemePref;
+  readonly colorPalette: UiColorPalette;
   readonly locale: UiLocale;
   readonly textSize: UiTextSize;
   readonly density: UiDensity;
@@ -39,6 +47,7 @@ export interface UserUiPreferences {
 export const DEFAULT_USER_UI_PREFERENCES: UserUiPreferences = {
   layout: 'classic',
   theme: 'dark',
+  colorPalette: 'petrol-signature',
   locale: 'fr',
   textSize: 'standard',
   density: 'standard',
@@ -52,6 +61,14 @@ const VALID_LAYOUTS = new Set<UiLayoutId>([
   'reception-pro',
 ]);
 const VALID_THEMES = new Set<UiThemePref>(['dark', 'light', 'system']);
+const VALID_PALETTES = new Set<UiColorPalette>([
+  'petrol-signature',
+  'emerald-alabaster',
+  'slate-mint',
+  'graphite-sage',
+  'pulse-lime',
+  'monochrome',
+]);
 const VALID_LOCALES = new Set<UiLocale>(['fr', 'ar', 'en']);
 const VALID_TEXT_SIZES = new Set<UiTextSize>(['standard', 'comfort', 'large']);
 const VALID_DENSITIES = new Set<UiDensity>(['standard', 'compact']);
@@ -62,18 +79,25 @@ export function ensureUiPreferencesSchema(db: DatabaseSync): void {
       user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       layout TEXT NOT NULL DEFAULT 'classic',
       theme TEXT NOT NULL DEFAULT 'dark',
+      color_palette TEXT NOT NULL DEFAULT 'petrol-signature',
       locale TEXT NOT NULL DEFAULT 'fr',
       text_size TEXT NOT NULL DEFAULT 'standard',
       density TEXT NOT NULL DEFAULT 'standard',
       updated_at TEXT NOT NULL
     );
   `);
+  const cols = db.prepare(`PRAGMA table_info(user_ui_preferences)`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === 'color_palette')) {
+    db.exec(
+      `ALTER TABLE user_ui_preferences ADD COLUMN color_palette TEXT NOT NULL DEFAULT 'petrol-signature'`
+    );
+  }
 }
 
 export function readUserPreferences(db: DatabaseSync, userId: number): UserUiPreferences {
   const row = db
     .prepare(
-      `SELECT layout, theme, locale, text_size, density
+      `SELECT layout, theme, color_palette, locale, text_size, density
        FROM user_ui_preferences
        WHERE user_id = ?`
     )
@@ -81,6 +105,7 @@ export function readUserPreferences(db: DatabaseSync, userId: number): UserUiPre
     | {
         layout: string;
         theme: string;
+        color_palette?: string;
         locale: string;
         text_size: string;
         density: string;
@@ -96,6 +121,9 @@ export function readUserPreferences(db: DatabaseSync, userId: number): UserUiPre
     theme: VALID_THEMES.has(row.theme as UiThemePref)
       ? (row.theme as UiThemePref)
       : DEFAULT_USER_UI_PREFERENCES.theme,
+    colorPalette: VALID_PALETTES.has(row.color_palette as UiColorPalette)
+      ? (row.color_palette as UiColorPalette)
+      : DEFAULT_USER_UI_PREFERENCES.colorPalette,
     locale: VALID_LOCALES.has(row.locale as UiLocale)
       ? (row.locale as UiLocale)
       : DEFAULT_USER_UI_PREFERENCES.locale,
@@ -135,6 +163,12 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
           : typeof body.theme === 'string' && VALID_THEMES.has(body.theme as UiThemePref)
             ? (body.theme as UiThemePref)
             : null;
+      const nextPalette =
+        body.colorPalette === undefined
+          ? current.colorPalette
+          : typeof body.colorPalette === 'string' && VALID_PALETTES.has(body.colorPalette as UiColorPalette)
+            ? (body.colorPalette as UiColorPalette)
+            : null;
       const nextLocale =
         body.locale === undefined
           ? current.locale
@@ -154,7 +188,7 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
             ? (body.density as UiDensity)
             : null;
 
-      if (!nextLayout || !nextTheme || !nextLocale || !nextTextSize || !nextDensity) {
+      if (!nextLayout || !nextTheme || !nextPalette || !nextLocale || !nextTextSize || !nextDensity) {
         res.status(400).json({ error: 'INVALID_PREFERENCES', message: 'Valeur de preference invalide.' });
         return;
       }
@@ -162,16 +196,17 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
       const now = new Date().toISOString();
       withTransaction(db, () => {
         db.prepare(
-          `INSERT INTO user_ui_preferences (user_id, layout, theme, locale, text_size, density, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO user_ui_preferences (user_id, layout, theme, color_palette, locale, text_size, density, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(user_id) DO UPDATE SET
              layout = excluded.layout,
              theme = excluded.theme,
+             color_palette = excluded.color_palette,
              locale = excluded.locale,
              text_size = excluded.text_size,
              density = excluded.density,
              updated_at = excluded.updated_at`
-        ).run(req.actor!.userId, nextLayout, nextTheme, nextLocale, nextTextSize, nextDensity, now);
+        ).run(req.actor!.userId, nextLayout, nextTheme, nextPalette, nextLocale, nextTextSize, nextDensity, now);
 
         insertAuditLog(db, {
           entityType: 'user_ui_preferences',
@@ -181,6 +216,7 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
           payload: {
             layout: nextLayout,
             theme: nextTheme,
+            colorPalette: nextPalette,
             locale: nextLocale,
             textSize: nextTextSize,
             density: nextDensity,
@@ -192,6 +228,7 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
         preferences: {
           layout: nextLayout,
           theme: nextTheme,
+          colorPalette: nextPalette,
           locale: nextLocale,
           textSize: nextTextSize,
           density: nextDensity,
@@ -222,10 +259,13 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
       }
 
       withTransaction(db, () => {
-        db.prepare(`UPDATE hotel_state SET active_property_id = ?, hotel_name = ? WHERE id = 1`).run(
-          propertyId,
-          target.name
-        );
+        db.prepare(
+          `INSERT INTO user_active_property (user_id, property_id, updated_at)
+           VALUES (?, ?, datetime('now'))
+           ON CONFLICT(user_id) DO UPDATE SET
+             property_id = excluded.property_id,
+             updated_at = excluded.updated_at`
+        ).run(req.actor!.userId, propertyId);
         insertAuditLog(db, {
           entityType: 'properties',
           entityId: propertyId,
@@ -237,7 +277,11 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
 
       res.json({
         ...listOrganizationProperties(db, req.actor!.userId),
-        hotelState: readHotelStateSummary(db),
+        hotelState: {
+          ...readHotelStateSummary(db),
+          hotelName: target.name,
+          currentBusinessDate: target.currentBusinessDate,
+        },
       });
     } catch (err) {
       sendApiError(res, err);
@@ -259,7 +303,7 @@ export function createUserPreferencesRouter(db: DatabaseSync, signer: SessionSig
         withTransaction(db, () => {
           db.prepare(`UPDATE organizations SET mode = ? WHERE id = 1`).run(mode);
           db.prepare(`UPDATE hotel_state SET structure_mode = ? WHERE id = 1`).run(mode);
-          if (mode === 'MULTI') {
+          if (mode === 'MULTI' && process.env.NODE_ENV === 'test' && process.env.HELYS_NO_TEST_MULTI_SEED !== '1') {
             ensureMultiPropertiesSeeded(db);
           }
           insertAuditLog(db, {

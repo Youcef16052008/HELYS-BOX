@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { HelysLogo } from '../components/HelysLogo';
 import { apiRequest, setInMemoryAuthToken, setInMemoryPropertyId } from './api';
 import type {
@@ -9,15 +9,15 @@ import type {
   OrganizationProperties,
   PropertyStructureMode,
 } from './api';
-import { LoginScreen } from './LoginScreen';
-import { OnboardingWizard } from './onboarding/OnboardingWizard';
-import { DashboardView } from './dashboard/DashboardView';
-import { FrontDeskView } from './FrontDeskView';
-import { ReservationsView } from './ReservationsView';
-import { FolioCashierView } from './FolioCashierView';
-import { HousekeepingView } from './HousekeepingView';
-import { NightAuditView } from './NightAuditView';
-import { ReportsView } from './ReportsView';
+const LoginScreen = lazy(() => import('./LoginScreen').then((m) => ({ default: m.LoginScreen })));
+const OnboardingWizard = lazy(() => import('./onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
+const DashboardView = lazy(() => import('./dashboard/DashboardView').then((m) => ({ default: m.DashboardView })));
+const FrontDeskView = lazy(() => import('./FrontDeskView').then((m) => ({ default: m.FrontDeskView })));
+const ReservationsView = lazy(() => import('./ReservationsView').then((m) => ({ default: m.ReservationsView })));
+const FolioCashierView = lazy(() => import('./FolioCashierView').then((m) => ({ default: m.FolioCashierView })));
+const HousekeepingView = lazy(() => import('./HousekeepingView').then((m) => ({ default: m.HousekeepingView })));
+const NightAuditView = lazy(() => import('./NightAuditView').then((m) => ({ default: m.NightAuditView })));
+const ReportsView = lazy(() => import('./ReportsView').then((m) => ({ default: m.ReportsView })));
 import './chrome/chrome-layouts.css';
 import './chrome/chrome-responsive.css';
 import { CHROME_I18N } from './chrome/chromeI18n';
@@ -34,7 +34,9 @@ import {
   saveUserPreferencesMirror,
 } from './chrome/preferences';
 import type { UiPreferences } from './chrome/preferences';
-import { SettingsAppearanceView } from './chrome/SettingsAppearanceView';
+const SettingsAppearanceView = lazy(() =>
+  import('./chrome/SettingsAppearanceView').then((m) => ({ default: m.SettingsAppearanceView }))
+);
 import { ShellDispatcher } from './chrome/layouts/ShellDispatcher';
 
 export function HelysCoreApp() {
@@ -221,14 +223,6 @@ export function HelysCoreApp() {
     }
     setInMemoryAuthToken(null);
     setInMemoryPropertyId(null);
-    try {
-      if (typeof window !== 'undefined') {
-        window.localStorage.clear();
-        window.sessionStorage.clear();
-      }
-    } catch {
-      // Ignore storage errors (private mode/quota)
-    }
     clearActivePreferencesMirror();
     resetDocumentForAuth();
     setPaletteOpen(false);
@@ -267,22 +261,28 @@ export function HelysCoreApp() {
   }
 
   if (!user) {
-    return <LoginScreen onAuthenticated={handleAuthenticated} />;
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#07090D]" />}>
+        <LoginScreen onAuthenticated={handleAuthenticated} />
+      </Suspense>
+    );
   }
 
   if (onboarding?.pending) {
     return (
-      <OnboardingWizard
-        user={user}
-        hotelName={onboarding.hotelName}
-        initialStructureMode={onboarding.structureMode}
-        initialLocale={prefs.locale}
-        onComplete={() => {
-          setOnboarding(null);
-          setActiveTab(resolveAllowedTab(user.role, 'dashboard'));
-        }}
-        onLogout={() => void handleLogout()}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#07090D]" />}>
+        <OnboardingWizard
+          user={user}
+          hotelName={onboarding.hotelName}
+          initialStructureMode={onboarding.structureMode}
+          initialLocale={prefs.locale}
+          onComplete={() => {
+            setOnboarding(null);
+            setActiveTab(resolveAllowedTab(user.role, 'dashboard'));
+          }}
+          onLogout={() => void handleLogout()}
+        />
+      </Suspense>
     );
   }
 
@@ -354,16 +354,16 @@ export function HelysCoreApp() {
               setOnboarding({
                 pending: true,
                 structureMode,
-                hotelName: bootstrap?.hotelState.hotelName ?? 'Hôtel HELYS',
+                hotelName: bootstrap?.hotelState.hotelName ?? 'HÃ´tel HELYS',
               });
             }}
           />
         ) : !bootstrap ? (
-          <div className="p-8 bg-white border border-slate-200 rounded-xl text-sm text-slate-500">
+          <div className="p-8 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl text-sm text-slate-500">
             {commonDict.syncingServer}
           </div>
         ) : (
-          <>
+          <Suspense fallback={<div className="p-8 text-sm opacity-70">{commonDict.syncingServer}</div>}>
             {currentTab === 'dashboard' && (
               <DashboardView
                 userRole={user.role}
@@ -430,7 +430,7 @@ export function HelysCoreApp() {
             {currentTab === 'reports' && (
               <ReportsView bootstrap={bootstrap} onNotify={notify} />
             )}
-          </>
+          </Suspense>
         )}
       </ShellDispatcher>
 

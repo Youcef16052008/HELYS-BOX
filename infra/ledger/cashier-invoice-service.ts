@@ -103,7 +103,7 @@ export function openCashierSession(
                 actual_drop_minor, opened_at, closed_at
          FROM cashier_sessions WHERE id = ?`
       )
-      .get(id) as RawCashierRow;
+      .get(id) as unknown as RawCashierRow;
 
     const { policy } = loadSecurityPolicyWithHash(db, propertyId);
     return formatCashierSessionView(row, params.actorRole, policy.blindCashierClosing);
@@ -174,7 +174,7 @@ export function listCashierSessions(
        ORDER BY id DESC
        LIMIT ?`
     )
-    .all(...args, limit) as RawCashierRow[];
+    .all(...args, limit) as unknown as RawCashierRow[];
 
   const { policy } = loadSecurityPolicyWithHash(db, propertyId);
   return rows.map((row) => formatCashierSessionView(row, params.role, policy.blindCashierClosing));

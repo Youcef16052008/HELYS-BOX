@@ -1,3 +1,10 @@
+import {
+  DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+  isRealIsoDate,
+  resolveTouristTaxRateForStayDate,
+  type TouristTaxRateSource,
+} from '../fiscal/dz-fiscal.ts';
+
 export type StructureMode = 'SINGLE' | 'MULTI';
 
 export type PropertyTypeCode =
@@ -25,7 +32,11 @@ export const ALLOWED_HOTEL_SERVICES: ReadonlySet<AllowedHotelService> = new Set(
   'laundry',
 ]);
 
-// Taxe de séjour algérienne par personne/nuit en centimes (DZD * 100)
+// Taxe de séjour algérienne par personne/nuit en centimes (DZD * 100).
+// 0★ est laissé à 0 uniquement comme valeur par défaut non opposable : l'onboarding
+// exige une configuration explicite pour un établissement non classé (voir
+// resolveOnboardingTouristTax). Le barème daté et le statut PROPOSED/IN_FORCE
+// sont dans core/fiscal/dz-fiscal.ts (DZ_TOURIST_TAX_RATE_TABLE).
 export const TOURIST_TAX_BY_STARS_MINOR: Readonly<Record<number, number>> = {
   0: 0,
   1: 10_000,
@@ -83,6 +94,15 @@ export interface OnboardingPropertyInput {
   readonly vatAccommodationBps: number;
   readonly vatFbBps: number;
   readonly touristTaxMinor: number;
+  /**
+   * Origine du taux : LEGAL_RATE (barème applicable) ou configuration hoteliere
+   * explicite (valeur forcée, y compris 0 pour un etablissement non classe).
+   */
+  readonly touristTaxSource?: TouristTaxRateSource | null;
+  /** Date de depart d'applicabilite du taux (YYYY-MM-DD), exposee pour l'audit. */
+  readonly touristTaxEffectiveFrom?: string | null;
+  /** Reference d'approbation obligatoire pour un 0 etoile soumis a un taux > 0. */
+  readonly touristTaxApprovalReference?: string | null;
   readonly checkinTime: string;
   readonly checkoutTime: string;
   readonly nightAuditHour: string;
@@ -106,7 +126,7 @@ export interface GeneratedRoomDescriptor {
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const _DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function cleanStr(v: unknown, maxLen = 160): string {
   return typeof v === 'string' ? v.trim().slice(0, maxLen) : '';
@@ -119,7 +139,134 @@ function cleanInt(v: unknown, fallback: number): number {
 
 export function getDefaultTouristTaxMinor(starRating: number): number {
   const clamped = Math.max(0, Math.min(5, Math.round(starRating)));
+  // 0★ n'a pas de taux par défaut opposable : l'onboarding doit fournir un taux explicite.
+  if (clamped === 0) return 0;
   return TOURIST_TAX_BY_STARS_MINOR[clamped] ?? 0;
+}
+
+export interface ResolvedOnboardingTouristTax {
+  readonly minor: number;
+  readonly source: TouristTaxRateSource;
+  readonly effectiveFrom: string;
+  readonly approvalReference: string | null;
+}
+
+/**
+ * Résout le taux de taxe de séjour à l'onboarding, avec une date de référence explicite.
+ *
+ * - 1★-5★ : barème LEGAL_RATE par défaut (dated, effectiveFrom 2025-01-01), ou valeur
+ *           hoteliere explicite (HOTEL_CONFIGURATION / *_APPROVED) si `explicitMinor` est fourni.
+ * - 0★    : `explicitMinor` est OBLIGATOIRE. 0 = non soumis (configuration hoteliere).
+ *           Un taux > 0 exige une reference d'approbation et une date de depart coherente
+ *           avec la date de sejour (aucune application automatique du taux propose 2027).
+ */
+export function resolveOnboardingTouristTax(params: {
+  readonly starRating: number;
+  readonly businessDate?: string | null;
+  readonly explicitMinor?: number | null;
+  readonly approvalReference?: string | null;
+  readonly effectiveFrom?: string | null;
+}): ResolvedOnboardingTouristTax {
+  const star = Math.round(Number(params.starRating));
+  if (!Number.isInteger(star) || star < 0 || star > 5) {
+    throw new Error(`INVALID_STAR_RATING: classement etoiles invalide (${String(params.starRating)}).`);
+  }
+  const businessDate = params.businessDate?.trim() || null;
+  if (businessDate && !isRealIsoDate(businessDate)) {
+    throw new Error(`INVALID_BUSINESS_DATE: date comptable invalide (${businessDate}).`);
+  }
+  const effectiveFromInput = params.effectiveFrom?.trim() || null;
+  if (effectiveFromInput && !isRealIsoDate(effectiveFromInput)) {
+    throw new Error(`INVALID_TOURIST_TAX_EFFECTIVE_DATE: date invalide (${effectiveFromInput}).`);
+  }
+  const approvalReference = params.approvalReference?.trim() || null;
+
+  if (star === 0) {
+    if (params.explicitMinor === undefined || params.explicitMinor === null) {
+      throw new Error(
+        'UNCLASSIFIED_TOURIST_TAX_REQUIRES_EXPLICIT_CONFIGURATION: etablissement 0 etoile non classe, ' +
+          'le taux de taxe de sejour doit etre configure explicitement (0 = non soumis, ou taux approuve avec reference).'
+      );
+    }
+    if (!Number.isInteger(params.explicitMinor) || params.explicitMinor < 0) {
+      throw new Error(`INVALID_TOURIST_TAX: taxe de sejour negative ou non entiere (${String(params.explicitMinor)}).`);
+    }
+    if (params.explicitMinor === 0) {
+      return {
+        minor: 0,
+        source: 'HOTEL_CONFIGURATION',
+        effectiveFrom: effectiveFromInput ?? businessDate ?? '2025-01-01',
+        approvalReference: null,
+      };
+    }
+    if (!approvalReference) {
+      throw new Error(
+        'TOURIST_TAX_APPROVAL_REQUIRED: un 0 etoile soumis a un taux > 0 doit fournir une reference d approbation hoteliere.'
+      );
+    }
+    const effectiveFrom = effectiveFromInput ?? businessDate;
+    if (!effectiveFrom) {
+      throw new Error(
+        'TOURIST_TAX_EFFECTIVE_DATE_REQUIRED: fournir touristTaxEffectiveFrom ou businessDate pour un 0 etoile soumis.'
+      );
+    }
+    if (businessDate && effectiveFrom > businessDate) {
+      throw new Error(
+        `TOURIST_TAX_EFFECTIVE_DATE_AFTER_STAY: la date de depart du taux (${effectiveFrom}) est apres la date de sejour (${businessDate}).`
+      );
+    }
+    return {
+      minor: params.explicitMinor,
+      source: 'HOTEL_CONFIGURATION_APPROVED',
+      effectiveFrom,
+      approvalReference,
+    };
+  }
+
+  if (params.explicitMinor === undefined || params.explicitMinor === null) {
+    const resolved = resolveTouristTaxRateForStayDate({
+      stars: star,
+      businessDate: businessDate ?? DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+    });
+    if (resolved.ok) {
+      return {
+        minor: resolved.rateMinorPerAdultNight,
+        source: 'LEGAL_RATE',
+        effectiveFrom: resolved.effectiveFrom,
+        approvalReference: null,
+      };
+    }
+    return {
+      minor: getDefaultTouristTaxMinor(star),
+      source: 'LEGAL_RATE',
+      effectiveFrom: DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+      approvalReference: null,
+    };
+  }
+
+  if (!Number.isInteger(params.explicitMinor) || params.explicitMinor < 0) {
+    throw new Error(`INVALID_TOURIST_TAX: taxe de sejour negative ou non entiere (${String(params.explicitMinor)}).`);
+  }
+  if (params.explicitMinor === 0) {
+    return {
+      minor: 0,
+      source: 'HOTEL_CONFIGURATION',
+      effectiveFrom: effectiveFromInput ?? businessDate ?? DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+      approvalReference: null,
+    };
+  }
+  const effectiveFrom = effectiveFromInput ?? businessDate ?? DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM;
+  if (businessDate && effectiveFrom > businessDate) {
+    throw new Error(
+      `TOURIST_TAX_EFFECTIVE_DATE_AFTER_STAY: la date de depart du taux (${effectiveFrom}) est apres la date de sejour (${businessDate}).`
+    );
+  }
+  return {
+    minor: params.explicitMinor,
+    source: approvalReference ? 'HOTEL_CONFIGURATION_APPROVED' : 'HOTEL_CONFIGURATION',
+    effectiveFrom,
+    approvalReference,
+  };
 }
 
 export function expandFloorBatches(
@@ -162,7 +309,11 @@ export function expandFloorBatches(
   return generated;
 }
 
-export function validatePropertyInput(raw: unknown, index: number): OnboardingPropertyInput {
+export function validatePropertyInput(
+  raw: unknown,
+  index: number,
+  params: { readonly businessDate?: string | null } = {}
+): OnboardingPropertyInput {
   if (!raw || typeof raw !== 'object') {
     throw new Error(`INVALID_PROPERTY: etablissement #${index + 1} invalide.`);
   }
@@ -199,13 +350,15 @@ export function validatePropertyInput(raw: unknown, index: number): OnboardingPr
     throw new Error('INVALID_VAT: taux TVA hors bornes autorisees.');
   }
 
-  const touristTaxMinor =
-    obj.touristTaxMinor === undefined
-      ? getDefaultTouristTaxMinor(starRating)
-      : cleanInt(obj.touristTaxMinor, getDefaultTouristTaxMinor(starRating));
-  if (touristTaxMinor < 0) {
-    throw new Error('INVALID_TOURIST_TAX: taxe de sejour negative interdite.');
-  }
+  const touristTaxConfig = resolveOnboardingTouristTax({
+    starRating,
+    businessDate: params.businessDate ?? null,
+    explicitMinor:
+      obj.touristTaxMinor === undefined ? undefined : cleanInt(obj.touristTaxMinor, Number.NaN),
+    approvalReference: cleanStr(obj.touristTaxApprovalReference, 120) || null,
+    effectiveFrom: cleanStr(obj.touristTaxEffectiveFrom, 16) || null,
+  });
+  const touristTaxMinor = touristTaxConfig.minor;
 
   const checkinTime = cleanStr(obj.checkinTime, 8) || '14:00';
   const checkoutTime = cleanStr(obj.checkoutTime, 8) || '12:00';
@@ -284,6 +437,9 @@ export function validatePropertyInput(raw: unknown, index: number): OnboardingPr
     vatAccommodationBps,
     vatFbBps,
     touristTaxMinor,
+    touristTaxSource: touristTaxConfig.source,
+    touristTaxEffectiveFrom: touristTaxConfig.effectiveFrom,
+    touristTaxApprovalReference: touristTaxConfig.approvalReference,
     checkinTime,
     checkoutTime,
     nightAuditHour,
@@ -306,8 +462,8 @@ export function validateOnboardingPayload(raw: unknown): OnboardingCompletePaylo
   }
 
   const businessDateRaw = cleanStr(obj.businessDate, 16);
-  if (businessDateRaw && !DATE_RE.test(businessDateRaw)) {
-    throw new Error('INVALID_BUSINESS_DATE: date comptable attendue au format YYYY-MM-DD.');
+  if (businessDateRaw && !isRealIsoDate(businessDateRaw)) {
+    throw new Error('INVALID_BUSINESS_DATE: date comptable attendue au format calendaire YYYY-MM-DD.');
   }
 
   const rawProps = Array.isArray(obj.properties) ? obj.properties : [];
@@ -321,7 +477,9 @@ export function validateOnboardingPayload(raw: unknown): OnboardingCompletePaylo
     throw new Error('INVALID_PROPERTY_COUNT: maximum 20 etablissements par creation.');
   }
 
-  const properties = rawProps.map((p, idx) => validatePropertyInput(p, idx));
+  const properties = rawProps.map((p, idx) =>
+    validatePropertyInput(p, idx, { businessDate: businessDateRaw })
+  );
   return {
     organizationName,
     mode,

@@ -29,6 +29,7 @@ const VALID_PAYMENT_METHODS: ReadonlySet<string> = new Set<PaymentMethod>([
   'CARD',
   'BANK_TRANSFER',
   'DIRECT_BILL',
+  'CHEQUE',
 ]);
 
 export function walkInCheckIn(db: DatabaseSync, input: WalkInInput): WalkInResult {
@@ -36,6 +37,12 @@ export function walkInCheckIn(db: DatabaseSync, input: WalkInInput): WalkInResul
   const children = input.children ?? 0;
   if (!VALID_PAYMENT_METHODS.has(paymentMethod)) {
     throw new Error(`INVALID_PAYMENT_METHOD: ${paymentMethod}`);
+  }
+  if (
+    (paymentMethod === 'BANK_TRANSFER' || paymentMethod === 'CHEQUE') &&
+    !input.paymentReference?.trim()
+  ) {
+    throw new Error('PAYMENT_REFERENCE_REQUIRED: reference obligatoire pour cheque ou virement.');
   }
   if (!Number.isSafeInteger(input.adults) || input.adults < 1) {
     throw new Error('INVALID_GUEST_COUNT: adults doit etre >= 1.');
@@ -45,7 +52,7 @@ export function walkInCheckIn(db: DatabaseSync, input: WalkInInput): WalkInResul
   }
 
   return withTransaction(db, () => {
-    const businessDate = getCurrentBusinessDate(db);
+    const businessDate = getCurrentBusinessDate(db, input.propertyId ?? 1);
     const isDayUse = input.isDayUse ?? false;
     const stayDates = enumerateStayDates(businessDate, input.departureDate, isDayUse);
     const first = stayDates[0];

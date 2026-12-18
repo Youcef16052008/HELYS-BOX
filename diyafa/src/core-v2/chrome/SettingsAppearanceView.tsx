@@ -2,9 +2,11 @@ import { Building2, Globe, Monitor, Moon, SlidersHorizontal, Sun, Type } from 'l
 import type { PropertyStructureMode, PropertySummary, UserRole } from '../api';
 import { CHROME_I18N } from './chromeI18n';
 import { LayoutPreviewCards } from './LayoutPreviewCards';
+import { PalettePreviewCards } from './PalettePreviewCards';
 import { PropertiesSettingsSection } from './PropertiesSettingsSection';
 import { StaffAccountsPanel } from './StaffAccountsPanel';
 import { MyPasswordPanel } from './MyPasswordPanel';
+import { BackupHostingPanel } from './BackupHostingPanel';
 import type {
   DensityId,
   LocaleId,
@@ -155,6 +157,23 @@ export function SettingsAppearanceView({
           </div>
         </div>
 
+        {/* Brand Color Palette (6 palettes) */}
+        <div className="py-4 space-y-3" style={{ borderColor: 'var(--hc-border)' }}>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold" style={{ color: 'var(--hc-text-1)' }}>
+              {dict.paletteHeading}
+            </h3>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--hc-text-2)' }}>
+              {dict.paletteDesc}
+            </p>
+          </div>
+          <PalettePreviewCards
+            selected={preferences.colorPalette}
+            locale={preferences.locale}
+            onSelect={(colorPalette) => onUpdatePreferences({ colorPalette })}
+          />
+        </div>
+
         {/* Language & Direction */}
         <div className="py-4 flex flex-wrap items-center justify-between gap-4" style={{ borderColor: 'var(--hc-border)' }}>
           <div className="min-w-0">
@@ -274,6 +293,7 @@ export function SettingsAppearanceView({
             onPropertyAdded={onPropertyAdded}
             onOpenOnboardingWizard={onOpenOnboardingWizard}
           />
+          <BackupHostingPanel />
           <section
             className="rounded-xl p-5 flex flex-wrap items-center justify-between gap-4"
             style={{ background: 'var(--hc-bg-surface)', border: '1px solid var(--hc-border)' }}

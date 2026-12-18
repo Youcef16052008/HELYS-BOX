@@ -7,6 +7,7 @@ import { hasColumn, hasTable, insertAuditLog, withTransaction } from '../invento
 import { createAuthMiddleware } from './session-auth.ts';
 import type { AuthedRequest, SessionSigner } from './session-auth.ts';
 import { ensureAuthExtensions } from './auth-extensions.ts';
+import { bumpUserTokenVersion } from './token-revocation.ts';
 
 /**
  * Gestion minimale de l'equipe en production (ADMIN / MANAGER).
@@ -367,6 +368,7 @@ export function createStaffRouter(db: DatabaseSync, signer: SessionSigner, _opti
       const passwordHash = hashManagerPin(password);
       withTransaction(db, () => {
         db.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).run(passwordHash, targetId);
+        bumpUserTokenVersion(db, targetId);
         insertAuditLog(db, {
           entityType: 'users',
           entityId: targetId,

@@ -175,6 +175,14 @@ export function resolveFolioWindowPropertyId(db: DatabaseSync, folioWindowId: nu
   return row?.property_id ?? 1;
 }
 
+/**
+ * FIN-026: property resolution is strictly membership-based.
+ *
+ * An authenticated user must hold an explicit `user_properties` link for the
+ * resolved property. Otherwise the request is denied (FORBIDDEN_PROPERTY_ACCESS
+ * -> HTTP 403) instead of silently falling back to the active/default hotel.
+ * Legacy schemas without the `user_properties` table keep single-property mode.
+ */
 export function resolveAuthorizedPropertyId(
   db: DatabaseSync,
   actorUserId: number,
@@ -182,33 +190,48 @@ export function resolveAuthorizedPropertyId(
 ): number {
   if (!hasTable(db, 'properties')) return 1;
 
+  const links: readonly number[] | null = hasTable(db, 'user_properties')
+    ? (db
+        .prepare(`SELECT property_id FROM user_properties WHERE user_id = ? ORDER BY property_id ASC`)
+        .all(actorUserId) as Array<{ property_id: number }>).map((row) => Number(row.property_id))
+    : null;
+
+  if (links !== null && links.length === 0) {
+    throw new Error(
+      `FORBIDDEN_PROPERTY_ACCESS: utilisateur #${actorUserId} sans autorisation sur aucun etablissement.`
+    );
+  }
+
   let targetId = requestedPropertyId;
   if (!targetId) {
-    if (hasColumn(db, 'hotel_state', 'active_property_id')) {
+    let activePropertyId: number | undefined;
+    if (hasTable(db, 'user_active_property')) {
+      const uap = db
+        .prepare(`SELECT property_id FROM user_active_property WHERE user_id = ?`)
+        .get(actorUserId) as { property_id?: number } | undefined;
+      activePropertyId = uap?.property_id ? Number(uap.property_id) : undefined;
+    } else if (hasColumn(db, 'hotel_state', 'active_property_id')) {
+      // Legacy fallback uniquement pour les schemas unitaires sans table user_active_property
       const hs = db.prepare(`SELECT active_property_id FROM hotel_state WHERE id = 1`).get() as
         | { active_property_id?: number }
         | undefined;
-      targetId = hs?.active_property_id ?? 1;
+      activePropertyId = hs?.active_property_id ? Number(hs.active_property_id) : undefined;
+    }
+
+    if (activePropertyId && (links === null || links.includes(activePropertyId))) {
+      targetId = activePropertyId;
+    } else if (links !== null && links.length > 0) {
+      // Never fall outside the membership: use the first linked property.
+      targetId = links[0];
     } else {
-      targetId = 1;
+      targetId = activePropertyId ?? 1;
     }
   }
 
-  if (hasTable(db, 'user_properties')) {
-    const link = db
-      .prepare(`SELECT property_id FROM user_properties WHERE user_id = ? AND property_id = ?`)
-      .get(actorUserId, targetId) as { property_id?: number } | undefined;
-    if (!link) {
-      const anyLink = db
-        .prepare(`SELECT property_id FROM user_properties WHERE user_id = ? ORDER BY property_id ASC LIMIT 1`)
-        .get(actorUserId) as { property_id?: number } | undefined;
-      if (requestedPropertyId !== undefined) {
-        throw new Error(
-          `FORBIDDEN_PROPERTY_ACCESS: utilisateur #${actorUserId} non autorise sur etablissement #${targetId}.`
-        );
-      }
-      if (anyLink?.property_id) return anyLink.property_id;
-    }
+  if (links !== null && !links.includes(targetId)) {
+    throw new Error(
+      `FORBIDDEN_PROPERTY_ACCESS: utilisateur #${actorUserId} non autorise sur etablissement #${targetId}.`
+    );
   }
 
   return targetId;

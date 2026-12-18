@@ -47,6 +47,7 @@ export function listTodayArrivals(
   const hasSearch = rawSearch.length > 0;
   const pattern = `%${escapeLike(rawSearch)}%`;
   const useProp = options?.propertyId !== undefined && hasColumn(db, 'reservations', 'property_id');
+  const hasPoliceDeclared = hasColumn(db, 'reservations', 'police_declared_at');
 
   const params: Array<string | number> = [businessDate];
   let propSql = '';
@@ -62,6 +63,9 @@ export function listTodayArrivals(
     SELECT res.id AS reservation_id, res.confirmation_no, res.status,
            TRIM(COALESCE(p.first_name, '') || ' ' || p.last_name) AS guest_name,
            COALESCE(p.vip_level, 'NONE') AS vip_level,
+           p.nationality AS nationality,
+           res.checked_in_at,
+           ${hasPoliceDeclared ? 'res.police_declared_at' : 'NULL AS police_declared_at'},
            res.arrival_date, res.departure_date, res.is_day_use,
            res.room_type_id, rt.code AS room_type_code,
            res.rtc_room_type_id, rtc.code AS rtc_room_type_code,
@@ -93,6 +97,9 @@ export function listTodayArrivals(
     status: ReservationStatus;
     guest_name: string;
     vip_level: VipLevel;
+    nationality: string | null;
+    checked_in_at: string | null;
+    police_declared_at: string | null;
     arrival_date: string;
     departure_date: string;
     is_day_use: number;
@@ -114,6 +121,9 @@ export function listTodayArrivals(
     status: r.status,
     guestName: r.guest_name,
     vipLevel: r.vip_level,
+    nationality: r.nationality,
+    checkedInAt: r.checked_in_at,
+    policeDeclaredAt: r.police_declared_at,
     arrivalDate: r.arrival_date,
     departureDate: r.departure_date,
     isDayUse: r.is_day_use === 1,

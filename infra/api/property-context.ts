@@ -103,9 +103,18 @@ export function listOrganizationProperties(
   const orgMode: PropertyStructureMode =
     orgRow?.mode === 'MULTI' || state.structureMode === 'MULTI' ? 'MULTI' : 'SINGLE';
 
-  const activePropRow = db
-    .prepare(`SELECT active_property_id FROM hotel_state WHERE id = 1`)
-    .get() as { active_property_id?: number } | undefined;
+  let selectedFromUser: number | undefined;
+  if (userId) {
+    const hasUap = db
+      .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_active_property'`)
+      .get() as { name?: string } | undefined;
+    if (hasUap?.name) {
+      const uap = db
+        .prepare(`SELECT property_id FROM user_active_property WHERE user_id = ?`)
+        .get(userId) as { property_id?: number } | undefined;
+      selectedFromUser = uap?.property_id ? Number(uap.property_id) : undefined;
+    }
+  }
 
   const allRows = (
     userId
@@ -143,7 +152,7 @@ export function listOrganizationProperties(
   }>;
 
   const selectedId =
-    allRows.find((r) => r.id === activePropRow?.active_property_id)?.id ?? allRows[0]?.id ?? 1;
+    allRows.find((r) => r.id === selectedFromUser)?.id ?? allRows[0]?.id ?? 1;
 
   const visibleRows =
     orgMode === 'MULTI'

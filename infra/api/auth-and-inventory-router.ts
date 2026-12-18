@@ -12,6 +12,7 @@ import {
 } from '../inventory/db-tx.ts';
 import { getNightlyAvailability } from '../inventory/availability-service.ts';
 import { createReservation } from '../inventory/reservation-service.ts';
+import { updateProfile } from '../inventory/profile-service.ts';
 import { cancelReservation, movePreblock } from '../inventory/preblock-service.ts';
 import {
   createAuthMiddleware,
@@ -341,6 +342,34 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
     }
   });
 
+  router.patch('/inventory/profiles/:id', requireAuth, requireRoles(...INV_WRITE), (req: AuthedRequest, res: Response) => {
+    try {
+      const profileId = Number(req.params.id);
+      const propertyId = resolveHeaderOrParamProp(req);
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      const updated = updateProfile(db, {
+        profileId,
+        propertyId,
+        actorUserId: req.actor!.userId,
+        actorRole: req.actor!.role,
+        lastName: b.lastName !== undefined ? String(b.lastName) : undefined,
+        firstName: b.firstName !== undefined ? (b.firstName ? String(b.firstName) : null) : undefined,
+        phone: b.phone !== undefined ? (b.phone ? String(b.phone) : null) : undefined,
+        email: b.email !== undefined ? (b.email ? String(b.email) : null) : undefined,
+        taxId: b.taxId !== undefined ? (b.taxId ? String(b.taxId) : null) : undefined,
+        nis: b.nis !== undefined ? (b.nis ? String(b.nis) : null) : undefined,
+        rc: b.rc !== undefined ? (b.rc ? String(b.rc) : null) : undefined,
+        ai: b.ai !== undefined ? (b.ai ? String(b.ai) : null) : undefined,
+        directBillEnabled: b.directBillEnabled !== undefined ? Boolean(b.directBillEnabled) : undefined,
+        creditLimitMinor: b.creditLimitMinor !== undefined ? Number(b.creditLimitMinor) : undefined,
+        isRestricted: b.isRestricted !== undefined ? Boolean(b.isRestricted) : undefined,
+      });
+      res.json({ profile: updated });
+    } catch (err) {
+      sendApiError(res, err);
+    }
+  });
+
   router.post('/inventory/reservations', requireAuth, requireRoles(...INV_WRITE), (req: AuthedRequest, res: Response) => {
     try {
       const propId = resolveHeaderOrParamProp(req, req.body?.propertyId);
@@ -386,9 +415,36 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
     try {
       const reservationId = Number(req.params.id);
       resolveAuthorizedPropertyId(db, req.actor!.userId, resolveReservationPropertyId(db, reservationId));
+
+      // MOVE_PREBLOCK attend un identifiant de chambre (rooms.id). Le UI peut envoyer
+      // targetRoomId (canonique) ou targetRoomName (numéro de chambre) : on normalise
+      // ici pour ne jamais transmettre un nom ou undefined au service.
+      const body = req.body || {};
+      const rawTargetId = body.targetRoomId ?? body.toRoomId;
+      let targetRoomId = Number(rawTargetId);
+      if (!Number.isSafeInteger(targetRoomId) || targetRoomId <= 0) {
+        const rawName = body.targetRoomName ?? body.target_room;
+        if (typeof rawName === 'string' && rawName.trim() !== '') {
+          const row = db
+            .prepare('SELECT id FROM rooms WHERE room_number = ? AND is_active = 1 LIMIT 1')
+            .get(rawName.trim()) as { id: number } | undefined;
+          if (!row) {
+            res.status(404).json({ error: 'ROOM_NOT_FOUND', message: `Chambre introuvable : ${rawName}` });
+            return;
+          }
+          targetRoomId = row.id;
+        } else {
+          res.status(400).json({
+            error: 'INVALID_TARGET_ROOM',
+            message: 'targetRoomId (ou targetRoomName) est requis.',
+          });
+          return;
+        }
+      }
+
       const result = movePreblock(db, {
         reservationId,
-        targetRoomId: Number(req.body?.targetRoomId),
+        toRoomId: targetRoomId,
         actorUserId: req.actor!.userId,
       });
       res.json(result);

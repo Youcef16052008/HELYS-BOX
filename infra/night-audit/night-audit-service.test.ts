@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { resolve, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { bootstrapCoreV2Database } from '../db/sqlite-bootstrap.ts';
 import { createReservation } from '../inventory/reservation-service.ts';
@@ -12,7 +12,9 @@ import {
   issueInvoice,
   listManagerNotifications,
   openCashierSession,
+  closeCashierSession,
 } from '../ledger/cashier-invoice-service.ts';
+import { postAdjustmentOrVoid } from '../ledger/folio-adjustment-service.ts';
 import {
   createFixedCharge,
   getNightAuditPrecheck,
@@ -155,8 +157,35 @@ test('Atomic Night Audit auto-closes cashiers, posts routed room+tax & fixed cha
     assert.equal(run1.summary.fixedChargesPostedCount, 1);
     assert.equal(run1.summary.fixedChargesMinor, 300_000); // 2 * 150,000
     assert.equal(run1.summary.noShowsMarkedCount, 1);
-    assert.equal(run1.summary.noShowPenaltyMinor, 2_000_000); // Suite 1st night
+    // FIN-020: the no-show penalty now carries its VAT (2,000,000 + 9% = 2,180,000).
+    assert.equal(run1.summary.noShowPenaltyMinor, 2_180_000); // Suite 1st night + VAT
     assert.equal(run1.summary.stayoversMarkedDirtyCount, 1);
+
+    // FIN-020: a VAT child entry exists, parented to the no-show penalty posting.
+    const penaltyEntry = db
+      .prepare(
+        `SELECT le.id, le.amount_minor, tc.code, tc.category
+         FROM ledger_entries le
+         JOIN transaction_codes tc ON tc.id = le.transaction_code_id
+         WHERE le.reference LIKE 'NA:NOSHOW:%' AND le.entry_type = 'POSTING'
+         ORDER BY le.id ASC
+         LIMIT 1`
+      )
+      .get() as { id: number; amount_minor: number; code: string; category: string } | undefined;
+    assert.ok(penaltyEntry, 'no-show penalty posting should exist');
+    assert.equal(penaltyEntry.code, 'ROOM');
+    const penaltyVatChild = db
+      .prepare(
+        `SELECT le.amount_minor, tc.code, tc.category
+         FROM ledger_entries le
+         JOIN transaction_codes tc ON tc.id = le.transaction_code_id
+         WHERE le.parent_entry_id = ? AND le.entry_type = 'POSTING'`
+      )
+      .get(penaltyEntry.id) as { amount_minor: number; code: string; category: string } | undefined;
+    assert.ok(penaltyVatChild, 'no-show penalty should have a VAT child entry');
+    assert.equal(penaltyVatChild.code, 'TVA9');
+    assert.equal(penaltyVatChild.category, 'TAX');
+    assert.equal(penaltyVatChild.amount_minor, 180_000);
 
     // Business date rolled over irreversibly to 2026-06-16
     const bdate = (db.prepare(`SELECT current_business_date FROM hotel_state WHERE id = 1`).get() as { current_business_date: string }).current_business_date;
@@ -190,12 +219,13 @@ test('Atomic Night Audit auto-closes cashiers, posts routed room+tax & fixed cha
     assert.equal(flash.kpis.sellableRooms, 3); // 4 active - 1 OOO
     assert.equal(flash.kpis.occupiedRooms, 1);
     assert.equal(flash.kpis.occupancyPct, 33.33);
-    assert.equal(flash.kpis.alosNights, 2);
+    // FIN-033: ALOS = nuits écoulées (1) et non la durée réservée (2) du séjour encore en maison.
+    assert.equal(flash.kpis.alosNights, 1);
     assert.equal(flash.directBillOutstandingMinor, 1_090_000);
 
     const tb = getTrialBalanceReport(db, '2026-06-15');
     assert.ok(tb.rows.length >= 4);
-    assert.equal(tb.totalDebitMinor, 1_000_000 + 90_000 + 300_000 + 2_000_000);
+    assert.equal(tb.totalDebitMinor, 1_000_000 + 90_000 + 300_000 + 2_180_000); // incl. no-show VAT (FIN-020)
     assert.equal(tb.totalCreditMinor, 300_000);
 
     const statutory = getAlgerianStatutoryReports(db, '2026-06-15');
@@ -321,3 +351,146 @@ test('Night Audit advances both properties.current_business_date and hotel_state
   }
 });
 
+
+test('FIN-012: imbalanceCentimes detecte un ecart de tiroir-caisse au lieu d afficher toujours zero', () => {
+  const db = setupNightAuditDb();
+  try {
+    // Le jeu de test ne charge que les migrations 01/02 : on ajoute la colonne
+    // multi-établissements pour exercer le contrôle de caisse par propriété.
+    db.exec(`ALTER TABLE cashier_sessions ADD COLUMN property_id INTEGER NOT NULL DEFAULT 1`);
+    const session = openCashierSession(db, {
+      userId: 2,
+      openingFloatMinor: 500_000,
+      actorRole: 'RECEPTION',
+    });
+
+    // Une movement de caisse non pasée dans le grand livre (ou un drop ajusté
+    // à la main) doit remonter dans le contrôle de réconciliation.
+    db.prepare(`UPDATE cashier_sessions SET expected_drop_minor = expected_drop_minor + 100000 WHERE id = ?`).run(
+      session.id
+    );
+
+    const run = runAtomicNightAudit(db, { actorUserId: 1 });
+    assert.equal(run.status, 'COMPLETED');
+    assert.equal(
+      run.summary.imbalanceCentimes,
+      100_000,
+      'l ecart de tiroir-caisse doit être exposé, pas masqué à zero'
+    );
+  } finally {
+    db.close();
+  }
+});
+
+test('FIN-019: annulation sur caisse fermée réconcilie le drop attendu au grand livre', () => {
+  const db = setupNightAuditDb();
+  try {
+    const session = openCashierSession(db, {
+      userId: 2,
+      openingFloatMinor: 500_000,
+      actorRole: 'RECEPTION',
+    });
+    const res = createReservation(db, {
+      guestProfileId: 1,
+      arrivalDate: '2026-06-15',
+      departureDate: '2026-06-16',
+      adults: 1,
+      roomTypeId: 1,
+      ratePlanId: 1,
+      roomId: 101,
+      createdByUserId: 2,
+    });
+    checkInReservation(db, { reservationId: res.id, roomId: 101, actorUserId: 2 });
+    const pay = postPaymentOrDeposit(db, {
+      reservationId: res.id,
+      transactionCodeId: 4, // CASH
+      entryType: 'DEPOSIT',
+      amountMinor: 200_000,
+      windowNo: 1,
+      actorUserId: 2,
+      actorRole: 'RECEPTION',
+    });
+
+    closeCashierSession(db, {
+      sessionId: session.id,
+      actualDropMinor: 700_000,
+      actorUserId: 2,
+      actorRole: 'RECEPTION',
+    });
+
+    // Annulation après clôture : le drop attendu doit suivre le void.
+    postAdjustmentOrVoid(db, {
+      parentEntryId: pay.id,
+      entryType: 'VOID',
+      transactionCodeId: 4,
+      reasonCode: 'TEST-REFUND-AFTER-CLOSE',
+      actorUserId: 1,
+      actorRole: 'MANAGER',
+    });
+
+    const row = db
+      .prepare(`SELECT expected_drop_minor, status FROM cashier_sessions WHERE id = ?`)
+      .get(session.id) as { expected_drop_minor: number; status: string };
+    assert.equal(row.status, 'CLOSED');
+    assert.equal(row.expected_drop_minor, 500_000, 'le drop attendu doit revenir au fond de caisse');
+
+    const cash = db
+      .prepare(
+        `SELECT COALESCE(-SUM(le.amount_minor), 0) AS total
+         FROM ledger_entries le
+         JOIN transaction_codes tc ON tc.id = le.transaction_code_id
+         WHERE le.cashier_session_id = ? AND tc.category IN ('PAYMENT','DEPOSIT','REFUND')`
+      )
+      .get(session.id) as { total: number };
+    assert.equal(cash.total, 0, 'le grand livre de caisse doit être à zéro après le void');
+  } finally {
+    db.close();
+  }
+});
+
+test('FIN-030: échec de backup après Night Audit commité reste signalé, sans faire échouer la clôture', () => {
+  const dir = mkdtempSync(join(resolve('.tmp-tests'), 'fin-030-'));
+  const dbPath = join(dir, 'hotel.sqlite');
+  const db = bootstrapCoreV2Database({ dbPath, businessDate: '2026-06-15' });
+  const previousBackupDir = process.env.HELYS_BACKUP_DIR;
+  // Répertoire système non inscriptible : la création du backup doit échouer.
+  process.env.HELYS_BACKUP_DIR = 'C:/Windows/System32/helys-backup-test';
+  try {
+    const run = runAtomicNightAudit(db, { actorUserId: 1 });
+    assert.equal(run.status, 'COMPLETED', 'la clôture doit rester valide même si le backup échoue');
+    assert.ok(run.backupError, 'l échec de backup doit être exposé dans le résultat');
+    assert.equal(run.autoBackup, null);
+
+    const log = db
+      .prepare(`SELECT action FROM audit_logs WHERE action = 'NIGHT_AUDIT_BACKUP_FAILED'`)
+      .get() as { action: string } | undefined;
+    assert.ok(log, 'l échec de backup doit être journalisé');
+  } finally {
+    if (previousBackupDir === undefined) delete process.env.HELYS_BACKUP_DIR;
+    else process.env.HELYS_BACKUP_DIR = previousBackupDir;
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('FIN-033: ALOS compte les nuits écoulées, pas la durée réservée, pour un client en maison', () => {
+  const db = setupNightAuditDb();
+  try {
+    const res = createReservation(db, {
+      guestProfileId: 1,
+      arrivalDate: '2026-06-15',
+      departureDate: '2026-06-18',
+      adults: 1,
+      roomTypeId: 1,
+      ratePlanId: 1,
+      roomId: 101,
+      createdByUserId: 2,
+    });
+    checkInReservation(db, { reservationId: res.id, roomId: 101, actorUserId: 2 });
+
+    const flash = getManagerFlashReport(db, '2026-06-15');
+    assert.equal(flash.kpis.alosNights, 1, '1 nuit écoulée le jour de l arrivée, pas 3 réservées');
+  } finally {
+    db.close();
+  }
+});

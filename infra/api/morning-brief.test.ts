@@ -46,10 +46,11 @@ test('Morning Brief R1-R7: SLEEP critique chiffre en DA, RBAC ADMIN/MANAGER/AUDI
     assert.equal(wal.journal_mode.toLowerCase(), 'wal');
 
     // Compte ADMIN de test (le seed n'en cree pas par defaut).
-    db.prepare(
-      `INSERT INTO users (username, password_hash, full_name, role, is_active)
+    db.prepare(`INSERT INTO users (username, password_hash, full_name, role, is_active)
        VALUES ('admin', ?, 'Direction Generale', 'ADMIN', 1)`
     ).run(hashManagerPin('helys2026'));
+    db.prepare(`INSERT INTO user_properties (user_id, property_id, role) VALUES (?, 1, 'ADMIN')`)
+      .run(Number(db.prepare(`SELECT id FROM users WHERE username = 'admin'`).get()!.id));
 
     const mgrToken = await loginAs(baseUrl, 'manager');
     const recToken = await loginAs(baseUrl, 'reception');

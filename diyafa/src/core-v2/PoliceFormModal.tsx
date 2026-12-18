@@ -141,10 +141,10 @@ export function PoliceFormModal({
 
   function fieldClass(mandatoryKey?: PoliceMandatoryKey): string {
     const isMissing = mandatoryKey ? missingSet.has(mandatoryKey) : false;
-    return `w-full h-9 px-2.5 rounded-lg border text-sm bg-white focus:outline-none focus:ring-2 ${
+    return `w-full h-9 px-2.5 rounded-lg border text-sm bg-[var(--hc-bg-surface)] focus:outline-none focus:ring-2 ${
       isMissing
         ? 'border-amber-400 bg-amber-50/40 focus:border-amber-600 focus:ring-amber-500/20'
-        : 'border-slate-300 focus:border-teal-700 focus:ring-teal-600/20'
+        : 'border-[var(--hc-border-strong)] focus:border-teal-700 focus:ring-teal-600/20'
     }`;
   }
 
@@ -167,8 +167,8 @@ export function PoliceFormModal({
       onNotify(
         'ok',
         res.record.isComplete
-          ? `Fiche de police 24h enregistrée et complète (${res.record.confirmationNo}).`
-          : `Fiche enregistrée · ${res.record.missingLabels.length} champ(s) obligatoire(s) encore manquant(s).`
+          ? `Fiche de police 24h enregistrÃ©e et complÃ¨te (${res.record.confirmationNo}).`
+          : `Fiche enregistrÃ©e Â· ${res.record.missingLabels.length} champ(s) obligatoire(s) encore manquant(s).`
       );
     } catch (err) {
       onNotify('err', err instanceof Error ? err.message : 'Erreur sauvegarde fiche de police.');
@@ -207,7 +207,7 @@ export function PoliceFormModal({
       } else {
         await apiDownloadFile('/police/register.csv', 'registre-police-24h.csv');
       }
-      onNotify('ok', `Export ${kind === 'pdf' ? 'PDF' : 'CSV'} téléchargé.`);
+      onNotify('ok', `Export ${kind === 'pdf' ? 'PDF' : 'CSV'} tÃ©lÃ©chargÃ©.`);
     } catch (err) {
       onNotify('err', err instanceof Error ? err.message : 'Erreur export document police.');
     } finally {
@@ -223,19 +223,19 @@ export function PoliceFormModal({
       aria-labelledby="police-modal-title"
       data-testid="police-form-modal"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-        <header className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+      <div className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+        <header className="px-5 py-4 border-b border-[var(--hc-border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <ShieldCheck className="w-5 h-5 text-teal-700 shrink-0" aria-hidden="true" />
             <div className="min-w-0">
-              <h2 id="police-modal-title" className="font-display text-base font-semibold text-slate-900 truncate">
+              <h2 id="police-modal-title" className="font-display text-base font-semibold text-[var(--hc-text-1)] truncate">
                 Fiche individuelle de police 24h
               </h2>
               {record && (
                 <p className="text-xs text-slate-500 font-mono-num">
                   {record.confirmationNo}
-                  {record.roomNumber ? ` · Ch. ${record.roomNumber}` : ''}
-                  {` · ${record.arrivalDate} → ${record.departureDate}`}
+                  {record.roomNumber ? ` Â· Ch. ${record.roomNumber}` : ''}
+                  {` Â· ${record.arrivalDate} â†’ ${record.departureDate}`}
                 </p>
               )}
             </div>
@@ -253,7 +253,7 @@ export function PoliceFormModal({
               type="button"
               onClick={onClose}
               aria-label="Fermer la fiche de police"
-              className="h-8 w-8 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 inline-flex items-center justify-center"
+              className="h-8 w-8 rounded-lg border border-[var(--hc-border)] hover:bg-slate-100 text-[var(--hc-text-2)] inline-flex items-center justify-center"
             >
               <X className="w-4 h-4" />
             </button>
@@ -276,7 +276,7 @@ export function PoliceFormModal({
                   data-testid="mrz-review-banner"
                   className="p-3 rounded-xl border border-teal-300 bg-teal-50 text-teal-900 text-xs font-medium"
                 >
-                  Champs pré-remplis par scan MRZ (bêta). Relisez attentivement puis cliquez sur « Enregistrer la fiche » pour valider.
+                  Champs prÃ©-remplis par scan MRZ (bÃªta). Relisez attentivement puis cliquez sur Â« Enregistrer la fiche Â» pour valider.
                 </div>
               )}
               {!record.isComplete ? (
@@ -288,10 +288,10 @@ export function PoliceFormModal({
                   <div className="font-semibold inline-flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
                     <span>
-                      {record.missingLabels.length} champ(s) obligatoire(s) manquant(s) pour la déclaration 24h :
+                      {record.missingLabels.length} champ(s) obligatoire(s) manquant(s) pour la dÃ©claration 24h :
                     </span>
                   </div>
-                  <p className="text-amber-900">{record.missingLabels.join(' · ')}</p>
+                  <p className="text-amber-900">{record.missingLabels.join(' Â· ')}</p>
                 </div>
               ) : (
                 <div
@@ -299,13 +299,13 @@ export function PoliceFormModal({
                   className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-900 text-xs font-medium inline-flex items-center gap-2 w-full"
                 >
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>Fiche complète — tous les champs réglementaires algériens (24h) sont renseignés.</span>
+                  <span>Fiche complÃ¨te â€” tous les champs rÃ©glementaires algÃ©riens (24h) sont renseignÃ©s.</span>
                 </div>
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 <div>
-                  <label htmlFor="pf-lastName" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-lastName" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     <span>Nom *</span>
                     {missingSet.has('lastName') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
@@ -321,8 +321,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-firstName" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
-                    <span>Prénom *</span>
+                  <label htmlFor="pf-firstName" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    <span>PrÃ©nom *</span>
                     {missingSet.has('firstName') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
                   <input
@@ -336,7 +336,7 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-birthDate" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-birthDate" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     <span>Date de naissance *</span>
                     {missingSet.has('birthDate') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
@@ -351,7 +351,7 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-birthPlace" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-birthPlace" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     <span>Lieu de naissance *</span>
                     {missingSet.has('birthPlace') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
@@ -367,15 +367,15 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-nationality" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
-                    <span>Nationalité *</span>
+                  <label htmlFor="pf-nationality" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    <span>NationalitÃ© *</span>
                     {missingSet.has('nationality') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
                   <input
                     id="pf-nationality"
                     type="text"
                     disabled={!canWrite}
-                    placeholder="Ex. Algérienne"
+                    placeholder="Ex. AlgÃ©rienne"
                     value={form.nationality}
                     onChange={(e) => setForm((f) => ({ ...f, nationality: e.target.value }))}
                     className={fieldClass('nationality')}
@@ -383,8 +383,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-phone" className="block text-xs font-medium text-slate-700 mb-1">
-                    Téléphone
+                  <label htmlFor="pf-phone" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    TÃ©lÃ©phone
                   </label>
                   <input
                     id="pf-phone"
@@ -397,8 +397,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-idDocType" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
-                    <span>Type de pièce d&apos;identité *</span>
+                  <label htmlFor="pf-idDocType" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    <span>Type de piÃ¨ce d&apos;identitÃ© *</span>
                     {missingSet.has('idDocType') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
                   <select
@@ -408,7 +408,7 @@ export function PoliceFormModal({
                     onChange={(e) => setForm((f) => ({ ...f, idDocType: e.target.value as '' | PoliceIdDocType }))}
                     className={fieldClass('idDocType')}
                   >
-                    <option value="">Sélectionner...</option>
+                    <option value="">SÃ©lectionner...</option>
                     <option value="CNI">Carte Nationale (CNI / CNIBE)</option>
                     <option value="PASSPORT">Passeport</option>
                     <option value="PERMIS">Permis de conduire</option>
@@ -416,8 +416,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-idDocNumber" className="flex items-center justify-between text-xs font-medium text-slate-700 mb-1">
-                    <span>Numéro de pièce *</span>
+                  <label htmlFor="pf-idDocNumber" className="flex items-center justify-between text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    <span>NumÃ©ro de piÃ¨ce *</span>
                     {missingSet.has('idDocNumber') && <span className="text-amber-700 font-semibold">Requis</span>}
                   </label>
                   <input
@@ -432,8 +432,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-idIssueDate" className="block text-xs font-medium text-slate-700 mb-1">
-                    Délivrée le
+                  <label htmlFor="pf-idIssueDate" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    DÃ©livrÃ©e le
                   </label>
                   <input
                     id="pf-idIssueDate"
@@ -446,8 +446,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-idIssuePlace" className="block text-xs font-medium text-slate-700 mb-1">
-                    Délivrée à (Daïra / Wilaya)
+                  <label htmlFor="pf-idIssuePlace" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    DÃ©livrÃ©e Ã  (DaÃ¯ra / Wilaya)
                   </label>
                   <input
                     id="pf-idIssuePlace"
@@ -460,8 +460,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-fatherName" className="block text-xs font-medium text-slate-700 mb-1">
-                    Prénom du père
+                  <label htmlFor="pf-fatherName" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    PrÃ©nom du pÃ¨re
                   </label>
                   <input
                     id="pf-fatherName"
@@ -474,8 +474,8 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-motherName" className="block text-xs font-medium text-slate-700 mb-1">
-                    Nom &amp; prénom de la mère
+                  <label htmlFor="pf-motherName" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
+                    Nom &amp; prÃ©nom de la mÃ¨re
                   </label>
                   <input
                     id="pf-motherName"
@@ -488,7 +488,7 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-profession" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-profession" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     Profession
                   </label>
                   <input
@@ -502,7 +502,7 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-address" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-address" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     Domicile habituel
                   </label>
                   <input
@@ -516,7 +516,7 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-comingFrom" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-comingFrom" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     Provenance
                   </label>
                   <input
@@ -530,7 +530,7 @@ export function PoliceFormModal({
                 </div>
 
                 <div>
-                  <label htmlFor="pf-goingTo" className="block text-xs font-medium text-slate-700 mb-1">
+                  <label htmlFor="pf-goingTo" className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">
                     Destination
                   </label>
                   <input
@@ -545,13 +545,13 @@ export function PoliceFormModal({
               </div>
             </div>
 
-            <footer className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+            <footer className="px-5 py-3.5 border-t border-[var(--hc-border)] bg-[var(--hc-bg-canvas)] flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   disabled={exporting !== null}
                   onClick={() => void handleExport('pdf')}
-                  className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-slate-100 text-[var(--hc-text-1)] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <FileText className="w-3.5 h-3.5 text-teal-700" />
                   {exporting === 'pdf' ? 'Export...' : 'Fiche PDF'}
@@ -560,18 +560,18 @@ export function PoliceFormModal({
                   type="button"
                   disabled={exporting !== null}
                   onClick={() => void handleExport('csv')}
-                  className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-slate-100 text-[var(--hc-text-1)] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-slate-600" />
-                  {exporting === 'csv' ? 'Export...' : 'CSV séjour'}
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--hc-text-2)]" />
+                  {exporting === 'csv' ? 'Export...' : 'CSV sÃ©jour'}
                 </button>
                 <button
                   type="button"
                   disabled={exporting !== null}
                   onClick={() => void handleExport('register')}
-                  className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-slate-100 text-[var(--hc-text-1)] text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Download className="w-3.5 h-3.5 text-slate-600" />
+                  <Download className="w-3.5 h-3.5 text-[var(--hc-text-2)]" />
                   {exporting === 'register' ? 'Export...' : 'Registre 24h (CSV)'}
                 </button>
               </div>
@@ -580,7 +580,7 @@ export function PoliceFormModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-medium"
+                  className="h-9 px-3.5 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-slate-100 text-[var(--hc-text-2)] text-xs font-medium"
                 >
                   Fermer
                 </button>

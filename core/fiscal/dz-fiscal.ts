@@ -168,9 +168,87 @@ export function computeStampDutyMinor(
 }
 
 /**
- * Barème légal algérien de la taxe de séjour par adulte et par nuitée (en centimes entiers)
- * — CIDTA Art. 266 bis 3 / LF 2027 : 0★ = 50 DA → 5★ = 600 DA (hors TVA).
+ * Barème de référence de la taxe de séjour algérienne (par personne et par nuitée,
+ * en centimes entiers, hors TVA).
+ *
+ * IMPORTANT — statut juridique explicite :
+ * - 1★ à 5★ : barème appliqué comme taux de référence en vigueur (effectiveFrom 2025-01-01).
+ * - 0★      : le taux de 50 DA ne fait PAS partie du texte applicable à une date de séjour
+ *             antérieure au 01/01/2027. C'est une ligne PROPOSEE par le projet de loi de
+ *             finances 2027. Elle ne doit jamais être utilisée automatiquement pour un
+ *             établissement non classe : voir resolveTouristTaxRateForStayDate().
  */
+export const DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM = '2025-01-01';
+export const DZ_TOURIST_TAX_ZERO_STARS_PROPOSED_EFFECTIVE_FROM = '2027-01-01';
+
+export interface TouristTaxRateRow {
+  readonly stars: number;
+  readonly effectiveFrom: string;
+  readonly effectiveTo: string | null;
+  readonly rateMinorPerAdultNight: number;
+  readonly childRateMinorPerNight: number;
+  readonly status: 'IN_FORCE' | 'PROPOSED';
+  readonly legalBasis: string;
+}
+
+export const DZ_TOURIST_TAX_RATE_TABLE: readonly TouristTaxRateRow[] = [
+  {
+    stars: 0,
+    effectiveFrom: DZ_TOURIST_TAX_ZERO_STARS_PROPOSED_EFFECTIVE_FROM,
+    effectiveTo: null,
+    rateMinorPerAdultNight: 5_000,
+    childRateMinorPerNight: 0,
+    status: 'PROPOSED',
+    legalBasis:
+      'Projet de loi de finances 2027 (0 etoile) — non applicable automatiquement, hors configuration hoteliere approuvee',
+  },
+  {
+    stars: 1,
+    effectiveFrom: DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+    effectiveTo: null,
+    rateMinorPerAdultNight: 10_000,
+    childRateMinorPerNight: 0,
+    status: 'IN_FORCE',
+    legalBasis: 'Bareme de reference taxe de sejour (1 etoile), hors TVA',
+  },
+  {
+    stars: 2,
+    effectiveFrom: DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+    effectiveTo: null,
+    rateMinorPerAdultNight: 20_000,
+    childRateMinorPerNight: 0,
+    status: 'IN_FORCE',
+    legalBasis: 'Bareme de reference taxe de sejour (2 etoiles), hors TVA',
+  },
+  {
+    stars: 3,
+    effectiveFrom: DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+    effectiveTo: null,
+    rateMinorPerAdultNight: 30_000,
+    childRateMinorPerNight: 0,
+    status: 'IN_FORCE',
+    legalBasis: 'Bareme de reference taxe de sejour (3 etoiles), hors TVA',
+  },
+  {
+    stars: 4,
+    effectiveFrom: DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+    effectiveTo: null,
+    rateMinorPerAdultNight: 50_000,
+    childRateMinorPerNight: 0,
+    status: 'IN_FORCE',
+    legalBasis: 'Bareme de reference taxe de sejour (4 etoiles), hors TVA',
+  },
+  {
+    stars: 5,
+    effectiveFrom: DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM,
+    effectiveTo: null,
+    rateMinorPerAdultNight: 60_000,
+    childRateMinorPerNight: 0,
+    status: 'IN_FORCE',
+    legalBasis: 'Bareme de reference taxe de sejour (5 etoiles), hors TVA',
+  },
+];
+
 export const DZ_TOURIST_TAX_MINOR_BY_STARS: Readonly<Record<number, number>> = {
   0: 5_000,
   1: 10_000,
@@ -180,13 +258,344 @@ export const DZ_TOURIST_TAX_MINOR_BY_STARS: Readonly<Record<number, number>> = {
   5: 60_000,
 };
 
+/**
+ * Taux de référence par étoile (y compris 0★ = projet 2027).
+ * Ne constitue pas une décision de légalité : utiliser
+ * resolveTouristTaxRateForStayDate() pour savoir si un taux est applicable.
+ */
 export function legalTouristTaxMinorForStars(stars: number): number {
   const clamped = Math.max(0, Math.min(5, Math.floor(Number(stars) || 0)));
   return DZ_TOURIST_TAX_MINOR_BY_STARS[clamped] ?? 10_000;
 }
 
+export type TouristTaxRateSource = 'LEGAL_RATE' | 'HOTEL_CONFIGURATION' | 'HOTEL_CONFIGURATION_APPROVED';
+
+export type TouristTaxRateFailureReason =
+  | 'INVALID_STAR_RATING'
+  | 'INVALID_DATE'
+  | 'INVALID_RATE'
+  | 'UNCLASSIFIED_TOURIST_TAX_NOT_IN_FORCE'
+  | 'NO_RATE_FOR_STAY_DATE';
+
+export type TouristTaxRateResolution =
+  | {
+      readonly ok: true;
+      readonly stars: number;
+      readonly rateMinorPerAdultNight: number;
+      readonly childRateMinorPerNight: number;
+      readonly effectiveFrom: string;
+      readonly effectiveTo: string | null;
+      readonly source: TouristTaxRateSource;
+      readonly legalBasis: string;
+      readonly approvalReference: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly stars: number;
+      readonly reason: TouristTaxRateFailureReason;
+      readonly message: string;
+      readonly stayDate: string;
+      readonly proposalRateMinorPerAdultNight: number | null;
+      readonly proposalEffectiveFrom: string | null;
+    };
+
+const ISO_DATE_RE_STRICT = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isRealIsoDate(value: string): boolean {
+  if (!ISO_DATE_RE_STRICT.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() === m - 1 &&
+    dt.getUTCDate() === d
+  );
+}
+
 /**
- * Calcule la taxe de séjour communale (en centimes entiers) = adultes * nuits * tarif unitaire.
+ * Résout le taux de taxe de séjour applicable à une date de séjour précise.
+ *
+ * Règles :
+ * - 1★-5★ : taux du barème IN_FORCE dont la période couvre `businessDate` (défaut 2025-01-01).
+ * - 0★    : aucun taux n'est appliqué automatiquement. Le taux de 50 DA est une proposition
+ *           2027 ; il ne sert que si le propriétaire fournit un taux approuvé explicitement
+ *           (approvedRateMinorPerAdultNight + référence d'approbation). Un taux de 0 explicite
+ *           est accepté comme décision « non soumis ».
+ *
+ * Échec volontaire (fail closed) : l'appelant ne doit pas publier de taxe si ok === false.
+ */
+export function resolveTouristTaxRateForStayDate(params: {
+  readonly stars: number;
+  readonly businessDate: string;
+  readonly approvedRateMinorPerAdultNight?: number | null;
+  readonly approvalReference?: string | null;
+}): TouristTaxRateResolution {
+  const stars = Number(params.stars);
+  const stayDate = params.businessDate;
+
+  if (!Number.isInteger(stars) || stars < 0 || stars > 5) {
+    return {
+      ok: false,
+      stars: Number.isFinite(stars) ? stars : Number.NaN,
+      reason: 'INVALID_STAR_RATING',
+      message: `CLASSEMENT_INVALIDE: etoils attendus entre 0 et 5 (recu ${String(params.stars)}).`,
+      stayDate,
+      proposalRateMinorPerAdultNight: null,
+      proposalEffectiveFrom: null,
+    };
+  }
+  if (!isRealIsoDate(stayDate)) {
+    return {
+      ok: false,
+      stars,
+      reason: 'INVALID_DATE',
+      message: `DATE_INVALIDE: date de séjour attendue au format calendaire YYYY-MM-DD (recu ${stayDate}).`,
+      stayDate,
+      proposalRateMinorPerAdultNight: null,
+      proposalEffectiveFrom: null,
+    };
+  }
+
+  if (stars === 0) {
+    const approved = params.approvedRateMinorPerAdultNight;
+    if (approved !== undefined && approved !== null) {
+      if (!Number.isInteger(approved) || approved < 0) {
+        return {
+          ok: false,
+          stars,
+          reason: 'INVALID_RATE',
+          message: `TAUX_INVALIDE: taux 0 etoile attendu en centimes entiers >= 0 (recu ${String(approved)}).`,
+          stayDate,
+          proposalRateMinorPerAdultNight: 5_000,
+          proposalEffectiveFrom: DZ_TOURIST_TAX_ZERO_STARS_PROPOSED_EFFECTIVE_FROM,
+        };
+      }
+      if (approved === 0) {
+        return {
+          ok: true,
+          stars,
+          rateMinorPerAdultNight: 0,
+          childRateMinorPerNight: 0,
+          effectiveFrom: stayDate,
+          effectiveTo: null,
+          source: 'HOTEL_CONFIGURATION',
+          legalBasis:
+            'Configuration hoteliere explicite : etablissement non classe non soumis a la taxe de sejour',
+          approvalReference: null,
+        };
+      }
+      return {
+        ok: true,
+        stars,
+        rateMinorPerAdultNight: approved,
+        childRateMinorPerNight: 0,
+        effectiveFrom: stayDate,
+        effectiveTo: null,
+        source: 'HOTEL_CONFIGURATION_APPROVED',
+        legalBasis: `Configuration hoteliere approuvee pour etablissement non classe (reference: ${params.approvalReference?.trim() || 'non fournie'})`,
+        approvalReference: params.approvalReference?.trim() || null,
+      };
+    }
+
+    return {
+      ok: false,
+      stars,
+      reason: 'UNCLASSIFIED_TOURIST_TAX_NOT_IN_FORCE',
+      message:
+        'ETABLISSEMENT_NON_CLASSE: aucun taux de taxe de sejour applicable automatiquement. ' +
+        'Le taux de 50 DA est une proposition PLF 2027 effective depuis 2027-01-01. ' +
+        'Configurer un taux explicite (0 = non soumis) ou fournir un taux approuve avec reference.',
+      stayDate,
+      proposalRateMinorPerAdultNight: 5_000,
+      proposalEffectiveFrom: DZ_TOURIST_TAX_ZERO_STARS_PROPOSED_EFFECTIVE_FROM,
+    };
+  }
+
+  const applicable = DZ_TOURIST_TAX_RATE_TABLE.find(
+    (row) =>
+      row.stars === stars &&
+      row.status === 'IN_FORCE' &&
+      row.effectiveFrom <= stayDate &&
+      (row.effectiveTo === null || stayDate <= row.effectiveTo)
+  );
+
+  if (!applicable) {
+    return {
+      ok: false,
+      stars,
+      reason: 'NO_RATE_FOR_STAY_DATE',
+      message:
+        `AUCUN_TAUX_APPLICABLE: pas de ligne du barème IN_FORCE pour ${stars} etoile(s) ` +
+        `et une date de sejour ${stayDate} (effectivement au moins ${DZ_TOURIST_TAX_LEGAL_EFFECTIVE_FROM}).`,
+      stayDate,
+      proposalRateMinorPerAdultNight: null,
+      proposalEffectiveFrom: null,
+    };
+  }
+
+  return {
+    ok: true,
+    stars,
+    rateMinorPerAdultNight: applicable.rateMinorPerAdultNight,
+    childRateMinorPerNight: applicable.childRateMinorPerNight,
+    effectiveFrom: applicable.effectiveFrom,
+    effectiveTo: applicable.effectiveTo,
+    source: 'LEGAL_RATE',
+    legalBasis: applicable.legalBasis,
+    approvalReference: null,
+  };
+}
+
+/**
+ * Règles de calcul explicites de la taxe de séjour.
+ *
+ * - Les adultes sont soumis au taux adulte par défaut.
+ * - Les enfants sont exonérés par défaut (childRateMinorPerNight = 0) ; un taux enfant
+ *   explicite peut être configuré, avec un nombre d'enfants exonérés par âge/âge limite.
+ * - Une réduction de famille appliquée au sous-total est explicite (pourcentage 0-100),
+ *   et ne s'applique que si le nombre d'adultes atteint le seuil configuré.
+ * - Les drapeaux de soumission/éligibilité (subjectToTax, guestEligibleForTax) provoquent
+ *   un total de 0 avec une base d'exemption traçable. Aucun défaut implicite d'exemption.
+ */
+export interface TouristTaxCalculationInput {
+  readonly adults: number;
+  readonly children: number;
+  readonly nights: number;
+  readonly adultRateMinorPerNight: number;
+  readonly childRateMinorPerNight?: number;
+  readonly childrenUnderExemptionAge?: number;
+  readonly familyReductionPercent?: number;
+  readonly familyReductionAppliesWhenAdultsAtLeast?: number;
+  readonly subjectToTax?: boolean;
+  readonly guestEligibleForTax?: boolean;
+  readonly exemptionReason?: string | null;
+}
+
+export interface TouristTaxBreakdown {
+  readonly adults: number;
+  readonly children: number;
+  readonly nights: number;
+  readonly exemptChildren: number;
+  readonly taxableChildren: number;
+  readonly adultMinor: number;
+  readonly childMinor: number;
+  readonly subtotalMinor: number;
+  readonly familyReductionMinor: number;
+  readonly totalMinor: number;
+  readonly subjectToTax: boolean;
+  readonly exemptionBasis: string | null;
+  readonly familyReductionPercent: number;
+  readonly familyReductionThresholdAdults: number;
+}
+
+function assertNonNegativeInteger(value: number, label: string): void {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`INVALID_TOURIST_TAX_INPUT: ${label} doit etre un entier >= 0 (recu ${String(value)}).`);
+  }
+}
+
+export function applyFamilyReductionMinor(subtotalMinor: number, percent: number): number {
+  if (!Number.isInteger(subtotalMinor) || subtotalMinor < 0) {
+    throw new Error(`INVALID_FAMILY_REDUCTION_BASE: sous-total invalide (${subtotalMinor}).`);
+  }
+  if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+    throw new Error(`INVALID_FAMILY_REDUCTION: pourcentage attendu entre 0 et 100 (recu ${String(percent)}).`);
+  }
+  if (percent === 0 || subtotalMinor === 0) return 0;
+  return Math.min(subtotalMinor, Math.round((subtotalMinor * percent) / 100));
+}
+
+export function computeTouristTaxForStay(
+  input: TouristTaxCalculationInput
+): TouristTaxBreakdown {
+  assertNonNegativeInteger(input.adults, 'nombre d adultes');
+  assertNonNegativeInteger(input.children, 'nombre d enfants');
+  assertNonNegativeInteger(input.nights, 'nombre de nuits');
+  assertNonNegativeInteger(input.adultRateMinorPerNight, 'taux adulte par nuit');
+
+  const childRate = input.childRateMinorPerNight ?? 0;
+  assertNonNegativeInteger(childRate, 'taux enfant par nuit');
+
+  const ageExemptChildren = Math.min(
+    input.children,
+    Math.max(0, Math.trunc(input.childrenUnderExemptionAge ?? 0))
+  );
+  // A zero child rate means every child is in a zero-rate category (exemption by default).
+  const zeroRateExemptChildren = childRate === 0 ? input.children : 0;
+  const exemptChildren = Math.min(input.children, Math.max(ageExemptChildren, zeroRateExemptChildren));
+  const taxableChildren = input.children - exemptChildren;
+  const familyReductionPercent = input.familyReductionPercent ?? 0;
+  if (!Number.isInteger(familyReductionPercent) || familyReductionPercent < 0 || familyReductionPercent > 100) {
+    throw new Error(`INVALID_FAMILY_REDUCTION: pourcentage attendu entre 0 et 100 (recu ${String(input.familyReductionPercent)}).`);
+  }
+  const familyReductionThresholdAdults = input.familyReductionAppliesWhenAdultsAtLeast ?? 2;
+  if (!Number.isInteger(familyReductionThresholdAdults) || familyReductionThresholdAdults < 0) {
+    throw new Error(
+      `INVALID_FAMILY_REDUCTION_THRESHOLD: seuil attendu entier >= 0 (recu ${String(input.familyReductionAppliesWhenAdultsAtLeast)}).`
+    );
+  }
+
+  const subjectToTax = input.subjectToTax !== false && input.guestEligibleForTax !== false;
+  const exemptionBasis = subjectToTax
+    ? null
+    : input.exemptionReason?.trim() ||
+      (input.guestEligibleForTax === false ? 'EXEMPTION_GUEST_NOT_ELIGIBLE' : 'EXEMPTION_EXPLICIT_FLAG');
+
+  const adultMinor = input.adults * input.nights * input.adultRateMinorPerNight;
+  const childMinor = taxableChildren * input.nights * childRate;
+  const subtotalMinor = adultMinor + childMinor;
+  const familyReductionMinor =
+    subjectToTax && familyReductionPercent > 0 && input.adults >= familyReductionThresholdAdults
+      ? applyFamilyReductionMinor(subtotalMinor, familyReductionPercent)
+      : 0;
+
+  return {
+    adults: input.adults,
+    children: input.children,
+    nights: input.nights,
+    exemptChildren,
+    taxableChildren,
+    adultMinor,
+    childMinor,
+    subtotalMinor,
+    familyReductionMinor,
+    totalMinor: subjectToTax ? Math.max(0, subtotalMinor - familyReductionMinor) : 0,
+    subjectToTax,
+    exemptionBasis,
+    familyReductionPercent,
+    familyReductionThresholdAdults,
+  };
+}
+
+/**
+ * Détermine si une nuitée est soumise à la taxe de séjour à partir des drapeaux
+ * explicites du séjour. `isDayUse` désigne la journée définitive (hors nuitée).
+ */
+export function resolveTouristTaxSubjection(params: {
+  readonly isDayUse?: boolean;
+  readonly subjectToTax?: boolean | null;
+  readonly guestEligibleForTax?: boolean | null;
+  readonly nights: number;
+}): { readonly subjectToTax: boolean; readonly exemptionBasis: string | null } {
+  if (params.nights <= 0) {
+    return { subjectToTax: false, exemptionBasis: 'EXEMPTION_NO_NIGHTS' };
+  }
+  if (params.isDayUse) {
+    return { subjectToTax: false, exemptionBasis: 'EXEMPTION_DAY_USE' };
+  }
+  if (params.subjectToTax === false) {
+    return { subjectToTax: false, exemptionBasis: 'EXEMPTION_EXPLICIT_FLAG' };
+  }
+  if (params.guestEligibleForTax === false) {
+    return { subjectToTax: false, exemptionBasis: 'EXEMPTION_GUEST_NOT_ELIGIBLE' };
+  }
+  return { subjectToTax: true, exemptionBasis: null };
+}
+
+/**
+ * Calcule la taxe de séjour d'un adulte et de nuits (API historique, sans enfants).
+ * Conserve la compatibilité des appels existants : 0 enfant, taux enfant 0, aucune réduction.
  */
 export function computeTouristTaxMinor(
   adults: number,
@@ -202,7 +611,12 @@ export function computeTouristTaxMinor(
   if (!Number.isInteger(rateMinorPerAdultNight) || rateMinorPerAdultNight < 0) {
     throw new Error(`INVALID_TOURIST_TAX_RATE: ${rateMinorPerAdultNight}`);
   }
-  return adults * nights * rateMinorPerAdultNight;
+  return computeTouristTaxForStay({
+    adults,
+    children: 0,
+    nights,
+    adultRateMinorPerNight: rateMinorPerAdultNight,
+  }).totalMinor;
 }
 
 /**

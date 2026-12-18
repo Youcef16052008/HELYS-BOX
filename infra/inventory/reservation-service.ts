@@ -36,13 +36,32 @@ const VALID_PAYMENT_METHODS: ReadonlySet<string> = new Set<PaymentMethod>([
 function loadRoomTypeOrThrow(
   db: DatabaseSync,
   roomTypeId: number
-): InventoryRoomTypeRecord & { readonly propertyId: number } {
+): InventoryRoomTypeRecord & { readonly propertyId: number; readonly maxAdults: number; readonly maxChildren: number } {
   const hasProp = hasColumn(db, 'room_types', 'property_id');
   const row = db
-    .prepare(`SELECT id, code, name, base_rate_minor${hasProp ? ', property_id' : ''} FROM room_types WHERE id = ?`)
-    .get(roomTypeId) as { id: number; code: string; name: string; base_rate_minor: number; property_id?: number } | undefined;
+    .prepare(
+      `SELECT id, code, name, base_rate_minor, max_adults, max_children${hasProp ? ', property_id' : ''}
+       FROM room_types WHERE id = ?`
+    )
+    .get(roomTypeId) as {
+    id: number;
+    code: string;
+    name: string;
+    base_rate_minor: number;
+    max_adults: number;
+    max_children: number;
+    property_id?: number;
+  } | undefined;
   if (!row) throw new Error(`ROOM_TYPE_NOT_FOUND: type de chambre ${roomTypeId} introuvable.`);
-  return { id: row.id, code: row.code, name: row.name, baseRateMinor: row.base_rate_minor, propertyId: row.property_id ?? 1 };
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    baseRateMinor: row.base_rate_minor,
+    maxAdults: row.max_adults,
+    maxChildren: row.max_children,
+    propertyId: row.property_id ?? 1,
+  };
 }
 
 function loadDailyPrices(
@@ -156,6 +175,11 @@ export function createReservation(
 
   return withTransaction(db, () => {
     const roomType = loadRoomTypeOrThrow(db, input.roomTypeId);
+    if (input.adults > roomType.maxAdults || children > roomType.maxChildren) {
+      throw new Error(
+        `ROOM_TYPE_OCCUPANCY_EXCEEDED: ${roomType.code} accepte au plus ${roomType.maxAdults} adulte(s) et ${roomType.maxChildren} enfant(s).`
+      );
+    }
     const propertyId = input.propertyId ?? roomType.propertyId;
     const businessDate = getCurrentBusinessDate(db, propertyId);
     const rtcRoomTypeId = input.rtcRoomTypeId ?? input.roomTypeId;

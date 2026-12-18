@@ -1,15 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyFamilyReductionMinor,
   DEFAULT_DZ_STAMP_DUTY_BRACKETS,
   assertPaymentReferenceIfRequired,
   computeInvoiceDocHash,
   computeInvoiceFiscalSummary,
   computeStampDutyMinor,
+  computeTouristTaxForStay,
   computeTouristTaxMinor,
   formatSequentialDocNo,
   legalTouristTaxMinorForStars,
   resolveEffectiveVatBps,
+  resolveTouristTaxRateForStayDate,
+  resolveTouristTaxSubjection,
   splitTtcToHtAndTaxMinor,
 } from './dz-fiscal.ts';
 import { DETERMINISTIC_RULES, evaluateRoomDiscrepancy } from '../operations/discrepancies-and-rules.ts';
@@ -195,4 +199,177 @@ test('Operations: physical housekeeping counter-check (SLEEP / SKIP / PERSONS) a
     hkReportedPersons: 2,
   });
   assert.equal(ok, null);
+});
+
+test('FIN-015: tourist tax applies explicit child exemption, family reduction and subjection flags', () => {
+  const base = {
+    adults: 2,
+    children: 2,
+    nights: 3,
+    adultRateMinorPerNight: 60_000,
+  };
+
+  // Default: children are exempt (child rate 0), adults are charged.
+  const defaultFamily = computeTouristTaxForStay(base);
+  assert.equal(defaultFamily.adultMinor, 360_000);
+  assert.equal(defaultFamily.childMinor, 0);
+  assert.equal(defaultFamily.exemptChildren, 2);
+  assert.equal(defaultFamily.taxableChildren, 0);
+  assert.equal(defaultFamily.familyReductionMinor, 0);
+  assert.equal(defaultFamily.totalMinor, 360_000);
+  assert.equal(defaultFamily.subjectToTax, true);
+  assert.equal(defaultFamily.exemptionBasis, null);
+
+  // Explicit child rate: children are charged only when the hotel configures it.
+  const withChildRate = computeTouristTaxForStay({ ...base, childRateMinorPerNight: 30_000 });
+  assert.equal(withChildRate.childMinor, 180_000);
+  assert.equal(withChildRate.subtotalMinor, 540_000);
+  assert.equal(withChildRate.totalMinor, 540_000);
+
+  // Family reduction is explicit and applies to the subtotal, capped at 100%.
+  const reduced = computeTouristTaxForStay({
+    ...base,
+    childRateMinorPerNight: 30_000,
+    familyReductionPercent: 20,
+  });
+  assert.equal(reduced.familyReductionMinor, 108_000);
+  assert.equal(reduced.totalMinor, 432_000);
+  assert.equal(applyFamilyReductionMinor(100_000, 20), 20_000);
+  assert.equal(applyFamilyReductionMinor(100_000, 100), 100_000);
+  assert.equal(applyFamilyReductionMinor(100_000, 0), 0);
+  assert.throws(() => applyFamilyReductionMinor(100_000, 150), /INVALID_FAMILY_REDUCTION/);
+
+  // Reduction threshold is respected: a single adult does not get the family reduction.
+  const singleAdult = computeTouristTaxForStay({
+    adults: 1,
+    children: 2,
+    nights: 3,
+    adultRateMinorPerNight: 60_000,
+    childRateMinorPerNight: 30_000,
+    familyReductionPercent: 50,
+  });
+  assert.equal(singleAdult.familyReductionMinor, 0);
+  assert.equal(singleAdult.totalMinor, 360_000);
+
+  // Children under the configured exemption count are not charged even with a child rate.
+  const underAge = computeTouristTaxForStay({
+    ...base,
+    childRateMinorPerNight: 30_000,
+    childrenUnderExemptionAge: 1,
+  });
+  assert.equal(underAge.exemptChildren, 1);
+  assert.equal(underAge.childMinor, 90_000);
+  assert.equal(underAge.totalMinor, 450_000);
+
+  // Explicit exemption flags produce zero with a traceable basis (no implicit exemption).
+  const explicitExemption = computeTouristTaxForStay({ ...base, subjectToTax: false });
+  assert.equal(explicitExemption.totalMinor, 0);
+  assert.equal(explicitExemption.exemptionBasis, 'EXEMPTION_EXPLICIT_FLAG');
+  const notEligible = computeTouristTaxForStay({ ...base, guestEligibleForTax: false });
+  assert.equal(notEligible.totalMinor, 0);
+  assert.equal(notEligible.exemptionBasis, 'EXEMPTION_GUEST_NOT_ELIGIBLE');
+  const customReason = computeTouristTaxForStay({
+    ...base,
+    subjectToTax: false,
+    exemptionReason: 'EXONERATION_CONJONCTIONNELLE',
+  });
+  assert.equal(customReason.exemptionBasis, 'EXONERATION_CONJONCTIONNELLE');
+
+  // Invalid inputs are rejected rather than silently producing an amount.
+  assert.throws(() => computeTouristTaxForStay({ ...base, adults: -1 }), /INVALID_TOURIST_TAX_INPUT/);
+  assert.throws(() => computeTouristTaxForStay({ ...base, nights: 1.5 }), /INVALID_TOURIST_TAX_INPUT/);
+  assert.throws(() => computeTouristTaxForStay({ ...base, childRateMinorPerNight: -1 }), /INVALID_TOURIST_TAX_INPUT/);
+  assert.throws(
+    () => computeTouristTaxForStay({ ...base, familyReductionPercent: 150 }),
+    /INVALID_FAMILY_REDUCTION/
+  );
+});
+
+test('FIN-016: 0-star 50 DA is a 2027 proposal and requires explicit hotel approval; 1-5 use dated legal rates', () => {
+  const legal = resolveTouristTaxRateForStayDate({ stars: 3, businessDate: '2026-06-15' });
+  assert.equal(legal.ok, true);
+  if (legal.ok) {
+    assert.equal(legal.rateMinorPerAdultNight, 30_000);
+    assert.equal(legal.effectiveFrom, '2025-01-01');
+    assert.equal(legal.source, 'LEGAL_RATE');
+  }
+
+  const beforeLaw = resolveTouristTaxRateForStayDate({ stars: 1, businessDate: '2024-12-31' });
+  assert.equal(beforeLaw.ok, false);
+  if (!beforeLaw.ok) assert.equal(beforeLaw.reason, 'NO_RATE_FOR_STAY_DATE');
+
+  // Unclassified property in 2026 must not silently receive the 50 DA proposal.
+  const unclassified = resolveTouristTaxRateForStayDate({ stars: 0, businessDate: '2026-06-15' });
+  assert.equal(unclassified.ok, false);
+  if (!unclassified.ok) {
+    assert.equal(unclassified.reason, 'UNCLASSIFIED_TOURIST_TAX_NOT_IN_FORCE');
+    assert.equal(unclassified.proposalRateMinorPerAdultNight, 5_000);
+    assert.equal(unclassified.proposalEffectiveFrom, '2027-01-01');
+  }
+
+  // Even after the proposal effective date, it remains a proposal without explicit approval.
+  const stillProposed = resolveTouristTaxRateForStayDate({ stars: 0, businessDate: '2027-06-01' });
+  assert.equal(stillProposed.ok, false);
+  if (!stillProposed.ok) assert.equal(stillProposed.reason, 'UNCLASSIFIED_TOURIST_TAX_NOT_IN_FORCE');
+
+  // Explicit approved configuration is accepted and exposes the effective date/reference.
+  const approved = resolveTouristTaxRateForStayDate({
+    stars: 0,
+    businessDate: '2026-06-15',
+    approvedRateMinorPerAdultNight: 7_500,
+    approvalReference: 'HOTEL-APPROVAL-2026-01',
+  });
+  assert.equal(approved.ok, true);
+  if (approved.ok) {
+    assert.equal(approved.rateMinorPerAdultNight, 7_500);
+    assert.equal(approved.source, 'HOTEL_CONFIGURATION_APPROVED');
+    assert.equal(approved.effectiveFrom, '2026-06-15');
+    assert.equal(approved.approvalReference, 'HOTEL-APPROVAL-2026-01');
+  }
+
+  // Explicit zero is a valid "not subject" configuration for an unclassified property.
+  const notSubject = resolveTouristTaxRateForStayDate({ stars: 0, businessDate: '2026-06-15', approvedRateMinorPerAdultNight: 0 });
+  assert.equal(notSubject.ok, true);
+  if (notSubject.ok) {
+    assert.equal(notSubject.rateMinorPerAdultNight, 0);
+    assert.equal(notSubject.source, 'HOTEL_CONFIGURATION');
+  }
+
+  // Invalid star/date/rate fail closed.
+  const badStars = resolveTouristTaxRateForStayDate({ stars: 6, businessDate: '2026-06-15' });
+  assert.equal(badStars.ok, false);
+  if (!badStars.ok) assert.equal(badStars.reason, 'INVALID_STAR_RATING');
+  const badDate = resolveTouristTaxRateForStayDate({ stars: 3, businessDate: '2026-02-30' });
+  assert.equal(badDate.ok, false);
+  if (!badDate.ok) assert.equal(badDate.reason, 'INVALID_DATE');
+  const badRate = resolveTouristTaxRateForStayDate({
+    stars: 0,
+    businessDate: '2026-06-15',
+    approvedRateMinorPerAdultNight: -1,
+  });
+  assert.equal(badRate.ok, false);
+  if (!badRate.ok) assert.equal(badRate.reason, 'INVALID_RATE');
+});
+
+test('FIN-015: subjection resolution respects day-use, nights and explicit eligibility flags', () => {
+  assert.deepEqual(resolveTouristTaxSubjection({ isDayUse: true, nights: 1 }), {
+    subjectToTax: false,
+    exemptionBasis: 'EXEMPTION_DAY_USE',
+  });
+  assert.deepEqual(resolveTouristTaxSubjection({ nights: 0 }), {
+    subjectToTax: false,
+    exemptionBasis: 'EXEMPTION_NO_NIGHTS',
+  });
+  assert.deepEqual(resolveTouristTaxSubjection({ subjectToTax: false, nights: 1 }), {
+    subjectToTax: false,
+    exemptionBasis: 'EXEMPTION_EXPLICIT_FLAG',
+  });
+  assert.deepEqual(resolveTouristTaxSubjection({ guestEligibleForTax: false, nights: 1 }), {
+    subjectToTax: false,
+    exemptionBasis: 'EXEMPTION_GUEST_NOT_ELIGIBLE',
+  });
+  assert.deepEqual(resolveTouristTaxSubjection({ nights: 1 }), {
+    subjectToTax: true,
+    exemptionBasis: null,
+  });
 });

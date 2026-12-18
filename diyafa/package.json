@@ -5,117 +5,24 @@
   "description": "HELYS — logiciel de gestion hôtelière (PMS)",
   "author": "HELYS",
   "type": "module",
-  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --strictPort",
     "build": "vite build",
     "lint": "oxlint src/core-v2",
-    "preview": "vite preview --host 0.0.0.0 --port 5173",
-    "desktop": "electron electron/main.cjs",
-    "build:update": "vite build && electron-builder --win dir --x64 && makensis installer.nsi",
-    "build:win": "vite build && electron-builder --win dir --x64 && makensis installer.nsi",
-    "build:win32": "vite build && electron-builder --win nsis --ia32",
-    "build:mac": "vite build && electron-builder --mac dmg --x64 --arm64",
-    "build:desktop": "vite build && electron-builder --win nsis --x64 --ia32 --mac dmg --x64 --arm64"
+    "preview": "vite preview --host 0.0.0.0 --port 5173"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "lucide-react": "^1.91.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "sql.js": "^1.17.0",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.1.0",
-    "electron": "22.3.27",
-    "electron-builder": "24.13.3",
     "oxlint": "^1.79.0",
     "vite": "^8.2.2"
-  },
-  "browserslist": [
-    "chrome >= 108"
-  ],
-  "build": {
-    "appId": "dz.diyafa.app",
-    "productName": "HELYS",
-    "copyright": "HELYS",
-    "asar": true,
-    "compression": "maximum",
-    "electronLanguages": [
-      "en",
-      "en-US",
-      "fr",
-      "ar"
-    ],
-    "npmRebuild": false,
-    "removePackageScripts": true,
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "node_modules/sql.js/package.json",
-      "node_modules/sql.js/dist/sql-wasm.js",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "node_modules/sql.js/dist/sql-wasm.wasm",
-        "to": "sql-wasm.wasm"
-      }
-    ],
-    "win": {
-      "icon": "public/logo.png",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "HELYS-Setup-${version}-${arch}.${ext}",
-      "requestedExecutionLevel": "asInvoker",
-      "signAndEditExecutable": false
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "allowElevation": true,
-      "unicode": true,
-      "shortcutName": "HELYS",
-      "uninstallDisplayName": "HELYS",
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "installerLanguages": [
-        "fr_FR",
-        "en_US"
-      ],
-      "differentialPackage": false
-    },
-    "mac": {
-      "category": "public.app-category.business",
-      "icon": "public/logo.png",
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
-        }
-      ],
-      "artifactName": "HELYS-${version}-mac-${arch}.${ext}",
-      "hardenedRuntime": false,
-      "gatekeeperAssess": false
-    },
-    "dmg": {
-      "title": "HELYS"
-    }
   }
 }

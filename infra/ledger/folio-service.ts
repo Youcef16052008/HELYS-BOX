@@ -27,6 +27,7 @@ import {
   resolveReservationPropertyId,
   withTransaction,
 } from '../inventory/db-tx.ts';
+import { postAdjustmentOrVoid } from './folio-adjustment-service.ts';
 import {
   appendChainedLedgerEntry,
   getTodayUserCashoutMinor,
@@ -36,13 +37,30 @@ import {
 import {
   createRoutingRule,
   getFolioSummary,
+  hasFinalInvoice,
   listRoutingRules,
   loadFolioWindows,
   loadReservationFolio,
 } from './folio-query-service.ts';
 
 export { createRoutingRule, getFolioSummary, listRoutingRules };
-export { postAdjustmentOrVoid } from './folio-adjustment-service.ts';
+export { postAdjustmentOrVoid };
+
+const VAT_AUTRE_CODE = 'TVA_AUTRE';
+
+function ensureVatAutreCode(db: DatabaseSync): number {
+  const existing = db
+    .prepare(`SELECT id FROM transaction_codes WHERE UPPER(code) = ? AND category = 'TAX' LIMIT 1`)
+    .get(VAT_AUTRE_CODE) as { id: number } | undefined;
+  if (existing) return existing.id;
+  const ins = db
+    .prepare(
+      `INSERT INTO transaction_codes (code, label, category, default_tax_bps, is_system_only)
+       VALUES (?, ?, 'TAX', 0, 1)`
+    )
+    .run(VAT_AUTRE_CODE, 'TVA Autre taux (voir snapshot)');
+  return Number(ins.lastInsertRowid);
+}
 
 function resolveVatTxCodeId(
   db: DatabaseSync,
@@ -58,23 +76,25 @@ function resolveVatTxCodeId(
       .get(preferredCode) as { id: number } | undefined;
     if (exact) return exact.id;
   }
-  const fallback = db
-    .prepare(`SELECT id FROM transaction_codes WHERE category = 'TAX' ORDER BY id ASC LIMIT 1`)
-    .get() as { id: number } | undefined;
-  return fallback?.id ?? null;
+  // Taux non standard : on n'utilise jamais TVA9/TVA19 par defaut. Un code dedie
+  // TVA_AUTRE evite de fausser la ventilation 9%/19% de la declaration.
+  return ensureVatAutreCode(db);
 }
 
-function loadActiveStampDutyBrackets(db: DatabaseSync): readonly StampDutyBracket[] {
+function loadActiveStampDutyBrackets(
+  db: DatabaseSync,
+  businessDate: string
+): readonly StampDutyBracket[] {
   if (!hasTable(db, 'stamp_duty_brackets')) return DEFAULT_DZ_STAMP_DUTY_BRACKETS;
   const rows = db
     .prepare(
       `SELECT id, effective_from, min_amount_minor, max_amount_minor, rate_bps,
               min_duty_minor, max_duty_minor, is_active
        FROM stamp_duty_brackets
-       WHERE is_active = 1
-       ORDER BY min_amount_minor ASC`
+       WHERE is_active = 1 AND effective_from <= ?
+       ORDER BY effective_from ASC, min_amount_minor ASC`
     )
-    .all() as Array<{
+    .all(businessDate) as Array<{
     id: number;
     effective_from: string;
     min_amount_minor: number;
@@ -84,17 +104,26 @@ function loadActiveStampDutyBrackets(db: DatabaseSync): readonly StampDutyBracke
     max_duty_minor: number | null;
     is_active: number;
   }>;
-  if (rows.length === 0) return DEFAULT_DZ_STAMP_DUTY_BRACKETS;
-  return rows.map((r) => ({
-    id: r.id,
-    effectiveFrom: r.effective_from,
-    minAmountMinor: r.min_amount_minor,
-    maxAmountMinor: r.max_amount_minor,
-    rateBps: r.rate_bps,
-    minDutyMinor: r.min_duty_minor,
-    maxDutyMinor: r.max_duty_minor,
-    isActive: r.is_active === 1,
-  }));
+  if (rows.length === 0) return [];
+  // Une tranche recurrentes ne remplace pas la precedente que si elle est plus recentre
+  // (meme tranche de montant, nouvelle date d'application).
+  const latestByMin = new Map<number, (typeof rows)[number]>();
+  for (const row of rows) {
+    const prev = latestByMin.get(row.min_amount_minor);
+    if (!prev || row.effective_from >= prev.effective_from) latestByMin.set(row.min_amount_minor, row);
+  }
+  return [...latestByMin.values()]
+    .sort((a, b) => a.min_amount_minor - b.min_amount_minor)
+    .map((r) => ({
+      id: r.id,
+      effectiveFrom: r.effective_from,
+      minAmountMinor: r.min_amount_minor,
+      maxAmountMinor: r.max_amount_minor,
+      rateBps: r.rate_bps,
+      minDutyMinor: r.min_duty_minor,
+      maxDutyMinor: r.max_duty_minor,
+      isActive: r.is_active === 1,
+    }));
 }
 
 function ensureLocalFolioAndWindow1(
@@ -169,13 +198,18 @@ export function postCharge(
       | { id: number; code: string; category: TransactionCategory; default_tax_bps: number; is_system_only: number }
       | undefined;
     if (!tc) throw new Error(`TX_CODE_NOT_FOUND: code transaction ${input.transactionCodeId} introuvable.`);
-    if (tc.category !== 'CHARGE' && tc.category !== 'TAX') {
-      throw new Error(`INVALID_TX_CATEGORY: postCharge requiert une categorie CHARGE ou TAX (${tc.category}).`);
+    if (tc.category !== 'CHARGE') {
+      throw new Error(
+        `INVALID_TX_CATEGORY: postCharge n accepte que les codes de prestation CHARGE (recu: ${tc.category}).`
+      );
     }
 
-    if (folio.no_post_flag === 1 && !input.allowWhenNoPost && tc.is_system_only !== 1) {
+    const noPostOverrideAuthorized =
+      input.allowWhenNoPost === true &&
+      (input.actorRole === 'MANAGER' || input.actorRole === 'ADMIN');
+    if (folio.no_post_flag === 1 && !noPostOverrideAuthorized && tc.is_system_only !== 1) {
       throw new Error(
-        'NO_POST_FLAG_ACTIVE: prestations extras bloquees (no_post_flag = true) — exigez un encaissement immediat ou un acompte.'
+        'NO_POST_FLAG_ACTIVE: prestations extras bloquees (no_post_flag = true) — exigez un encaissement immediat, un acompte ou un PIN manager.'
       );
     }
 
@@ -198,13 +232,24 @@ export function postCharge(
       explicitWindowNo: input.windowNo,
     });
     const targetWindow = windows.find((w) => w.window_no === targetWindowNo)!;
+    if (hasFinalInvoice(db, targetWindow.id)) {
+      throw new Error(
+        'INVOICE_FINAL_IMMUTABLE: une facture finale existe sur cette fenetre; toute nouvelle prestations est bloquee (utiliser un avoir/CN).'
+      );
+    }
 
     const grossInputMinor = input.amountMinor * quantity;
     const discountPct = input.discountPct ?? 0;
+    if (!Number.isFinite(discountPct) || discountPct < 0 || discountPct > 100) {
+      throw new Error('INVALID_DISCOUNT_PCT: la remise doit etre un pourcentage entre 0 et 100.');
+    }
     const netInputMinor =
       discountPct > 0
         ? Math.round((grossInputMinor * (100 - discountPct)) / 100)
         : grossInputMinor;
+    if (netInputMinor <= 0) {
+      throw new Error('INVALID_DISCOUNT_AMOUNT: une remise de 100% ne peut pas generer une charge nulle.');
+    }
 
     const effectiveTaxBps = resolveEffectiveVatBps(fiscal.taxRegime, tc.default_tax_bps);
     const resolvedTaxTxId =
@@ -352,10 +397,32 @@ export function postPaymentOrDeposit(
       .get(input.transactionCodeId) as { id: number; code: string; category: TransactionCategory } | undefined;
     if (!tc) throw new Error(`TX_CODE_NOT_FOUND: code transaction ${input.transactionCodeId} introuvable.`);
 
+    // Seuls les codes d'encaissement/remboursement peuvent devenir un paiement.
+    // Un code CHARGE/TAX poste ici crediterait le folio comme s'il etait paye.
+    const paymentCategories = new Set<TransactionCategory>(['PAYMENT', 'DEPOSIT', 'REFUND']);
+    if (!paymentCategories.has(tc.category)) {
+      throw new Error(
+        `INVALID_TX_CATEGORY: postPaymentOrDeposit n accepte que PAYMENT/DEPOSIT/REFUND (recu: ${tc.category}).`
+      );
+    }
+
+    const isRefund = input.isRefund === true || tc.category === 'REFUND';
+
+    // Un folio solde ne peut plus encaisser de nouveau paiement/depot.
+    // Seuls les remboursements restent possibles, avec approbation manager en reception.
+    if (folio.folio_status === 'SETTLED' && !isRefund) {
+      throw new Error('FOLIO_SETTLED: folio deja solde, encaissement refuse.');
+    }
+    if (isRefund && input.actorRole === 'RECEPTION') {
+      const { managerPinHash } = loadSecurityPolicyWithHash(db, propertyId);
+      if (!verifyManagerPin(input.managerPin, managerPinHash)) {
+        throw new Error('MANAGER_PIN_REQUIRED: X-Manager-PIN requis pour un remboursement en reception.');
+      }
+    }
+
     // Règle R4 (Spec v1.1) : référence obligatoire sur Chèque et Virement bancaire
     assertPaymentReferenceIfRequired(tc.code, input.reference);
 
-    const isRefund = input.isRefund === true || tc.category === 'REFUND';
     if (isRefund) {
       const { policy, managerPinHash } = loadSecurityPolicyWithHash(db, propertyId);
       const todayCashout = getTodayUserCashoutMinor(db, input.actorUserId, businessDate, propertyId);
@@ -399,8 +466,8 @@ export function postPaymentOrDeposit(
     let timbreTxId: number | null = null;
 
     if (input.applyStampDuty && isCash && !isRefund) {
-      const brackets = loadActiveStampDutyBrackets(db);
-      const stampMethod = upperCode === 'DEP' ? 'CASH' : tc.code;
+      const brackets = loadActiveStampDutyBrackets(db, businessDate);
+      const stampMethod = isCash ? 'CASH' : 'NON_CASH';
       const computed = computeStampDutyMinor(input.amountMinor, brackets, stampMethod);
       const timbreTx = db
         .prepare(`SELECT id FROM transaction_codes WHERE UPPER(code) = 'TIMBRE' LIMIT 1`)
@@ -701,4 +768,68 @@ export function postStayChargesUpfront(
       totalPostedMinor: roomRevenueMinor + roomTaxMinor + touristTaxMinor,
     };
   });
+}
+
+const NIGHT_REFERENCE_RE =
+  /^(?:STAY|NA):(?:ROOM|TOURIST_TAX):\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Annule les écritures de nuit deja publiees pour une reservation (revenus et
+ * taxes), en laissant une trace d'audit immuable. Utilise par le check-out
+ * anticipé (nuits apres la date du jour) et par le no-show (toutes les nuits).
+ * Les enfants TVA/Taxe de sejour sont annules en cascade par le moteur.
+ */
+export function reversePostedNights(
+  db: DatabaseSync,
+  reservationId: number,
+  opts: {
+    readonly fromDateExclusive: string;
+    readonly actorUserId: number;
+    readonly actorRole: UserRole;
+    readonly reasonCode: string;
+  }
+): { readonly reversedEntryIds: readonly number[]; readonly reversedMinor: number } {
+  const folio = loadReservationFolio(db, reservationId);
+  const windows = loadFolioWindows(db, folio.folio_id);
+  if (windows.length === 0) return { reversedEntryIds: [], reversedMinor: 0 };
+
+  const placeholders = windows.map(() => '?').join(', ');
+  const rows = db
+    .prepare(
+      `SELECT id, transaction_code_id, amount_minor, reference
+       FROM ledger_entries
+       WHERE folio_window_id IN (${placeholders})
+         AND entry_type = 'POSTING'
+         AND reference IS NOT NULL`
+    )
+    .all(...windows.map((w) => w.id)) as Array<{
+    id: number;
+    transaction_code_id: number;
+    amount_minor: number;
+    reference: string;
+  }>;
+
+  const targets = rows.filter((r) => {
+    const m = NIGHT_REFERENCE_RE.exec(r.reference);
+    if (!m) return false;
+    const stayDate = /(\d{4}-\d{2}-\d{2})$/.exec(r.reference)?.[1];
+    return stayDate !== undefined && stayDate > opts.fromDateExclusive;
+  });
+
+  const reversedEntryIds: number[] = [];
+  let reversedMinor = 0;
+  for (const target of targets) {
+    const voided = postAdjustmentOrVoid(db, {
+      parentEntryId: target.id,
+      entryType: 'VOID',
+      transactionCodeId: target.transaction_code_id,
+      reasonCode: opts.reasonCode,
+      actorUserId: opts.actorUserId,
+      actorRole: opts.actorRole,
+    });
+    reversedEntryIds.push(voided.id);
+    reversedMinor += target.amount_minor;
+  }
+
+  return { reversedEntryIds, reversedMinor };
 }

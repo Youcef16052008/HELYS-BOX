@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, FileText, RotateCcw, ShieldAlert } from 'lucide-react';
-import { apiDownloadFile, apiRequest, formatDzd, makeIdempotencyKey } from './api';
+import { apiRequest, formatDzd, makeIdempotencyKey } from './api';
 import type { AuthUser, BootstrapPayload } from './api';
 import { CashierPanel } from './CashierPanel';
 import type { CashierSession, RecentPayment } from './CashierPanel';
 import { FolioActionForms } from './FolioActionForms';
+import { FolioInvoicesPanel } from './FolioInvoicesPanel';
+import { FolioRoutingPanel } from './FolioRoutingPanel';
 
 interface FolioEntry {
   id: number;
@@ -70,7 +72,7 @@ export function FolioCashierView({
   const [cashier, setCashier] = useState<CashierSession | null>(null);
   const [recentShifts, setRecentShifts] = useState<CashierSession[]>([]);
   const [recentPayments, setRecentPayments] = useState<RecentPayment[]>([]);
-  const [lastInvoiceId, setLastInvoiceId] = useState<number | null>(null);
+  const [invoiceRefreshToken, setInvoiceRefreshToken] = useState(0);
   const [managerPin, setManagerPin] = useState('');
   const [voidReason, setVoidReason] = useState('Erreur de saisie');
   const [openFolioMode, setOpenFolioMode] = useState(false);
@@ -134,14 +136,14 @@ export function FolioCashierView({
       if (out.nightsPostedCount > 0) {
         onNotify(
           'ok',
-          `${out.nightsPostedCount} nuitée(s) + taxes postée(s) (${formatDzd(out.totalPostedMinor, cur)}).`
+          `${out.nightsPostedCount} nuitÃ©e(s) + taxes postÃ©e(s) (${formatDzd(out.totalPostedMinor, cur)}).`
         );
       } else {
-        onNotify('ok', 'Toutes les nuitées du séjour sont déjà postées sur ce folio.');
+        onNotify('ok', 'Toutes les nuitÃ©es du sÃ©jour sont dÃ©jÃ  postÃ©es sur ce folio.');
       }
       await loadCashierAndOptions();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur posting nuitées séjour.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur posting nuitÃ©es sÃ©jour.');
     }
   }
 
@@ -167,12 +169,12 @@ export function FolioCashierView({
       onNotify(
         'ok',
         extraCount > 0
-          ? `Écriture #${entryId} contre-passée (+${extraCount} écriture(s) enfant(s) TVA/timbre annulée(s)).`
-          : `Écriture #${entryId} contre-passée (VOID tracé).`
+          ? `Ã‰criture #${entryId} contre-passÃ©e (+${extraCount} Ã©criture(s) enfant(s) TVA/timbre annulÃ©e(s)).`
+          : `Ã‰criture #${entryId} contre-passÃ©e (VOID tracÃ©).`
       );
       await loadCashierAndOptions();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur annulation écriture.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur annulation Ã©criture.');
     }
   }
 
@@ -187,10 +189,10 @@ export function FolioCashierView({
         headers,
         body: JSON.stringify({ folioWindowId: windowId }),
       });
-      setLastInvoiceId(inv.id);
-      onNotify('ok', `Facture ${inv.invoiceNo} émise et figée.`);
+      setInvoiceRefreshToken((t) => t + 1);
+      onNotify('ok', `Facture ${inv.invoiceNo} Ã©mise et figÃ©e.`);
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur émission facture.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur Ã©mission facture.');
     }
   }
 
@@ -206,11 +208,11 @@ export function FolioCashierView({
         headers,
         body: JSON.stringify({
           isOpenFolio: openFolioMode,
-          reason: openFolioMode ? voidReason || 'Départ autorisé Open Folio' : undefined,
+          reason: openFolioMode ? voidReason || 'DÃ©part autorisÃ© Open Folio' : undefined,
         }),
       });
       setOpenFolioMode(false);
-      onNotify('ok', 'Check-out effectué · Chambre passée vacante à nettoyer (DIRTY).');
+      onNotify('ok', 'Check-out effectuÃ© Â· Chambre passÃ©e vacante Ã  nettoyer (DIRTY).');
       onRefresh();
       await loadCashierAndOptions();
     } catch (err) {
@@ -221,20 +223,20 @@ export function FolioCashierView({
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
       <div className="xl:col-span-8 space-y-6">
-        <div className="p-4 bg-white border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-4">
+        <div className="p-4 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <label htmlFor="folio-select" className="text-xs font-medium text-slate-600 whitespace-nowrap shrink-0">
+            <label htmlFor="folio-select" className="text-xs font-medium text-[var(--hc-text-2)] whitespace-nowrap shrink-0">
               Dossier folio
             </label>
             <select
               id="folio-select"
               value={selectedResId ?? ''}
               onChange={(e) => setSelectedResId(Number(e.target.value))}
-              className="h-9 px-3 rounded-lg border border-slate-300 bg-white text-sm flex-1 min-w-0 w-full truncate"
+              className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] text-sm flex-1 min-w-0 w-full truncate"
             >
               {options.map((o) => (
                 <option key={o.id} value={o.id}>
-                  Ch. {o.roomNumber ?? '—'} · {o.guestName} ({o.confirmationNo}) · {o.status}
+                  Ch. {o.roomNumber ?? 'â€”'} Â· {o.guestName} ({o.confirmationNo}) Â· {o.status}
                 </option>
               ))}
             </select>
@@ -243,7 +245,7 @@ export function FolioCashierView({
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               <div className="text-end">
                 <div className="text-xs text-slate-500">Solde total</div>
-                <div className="font-mono-num text-base font-semibold text-slate-900">
+                <div className="font-mono-num text-base font-semibold text-[var(--hc-text-1)]">
                   {formatDzd(folio.totalBalanceMinor, cur)}
                 </div>
               </div>
@@ -253,20 +255,20 @@ export function FolioCashierView({
                     <button
                       type="button"
                       onClick={() => void handlePostStayCharges()}
-                      className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-medium whitespace-nowrap"
+                      className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium whitespace-nowrap"
                     >
-                      Poster nuitées
+                      Poster nuitÃ©es
                     </button>
                   )}
                   {selectedOption?.status === 'CHECKED_IN' && (
                     <>
                       {folio.totalBalanceMinor !== 0 && (
-                        <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--hc-text-2)] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={openFolioMode}
                             onChange={(e) => setOpenFolioMode(e.target.checked)}
-                            className="rounded border-slate-300"
+                            className="rounded border-[var(--hc-border-strong)]"
                           />
                           <span>Open Folio (PIN)</span>
                         </label>
@@ -291,7 +293,7 @@ export function FolioCashierView({
           <div className="px-4 py-3 rounded-xl border border-amber-300 bg-amber-50 text-xs text-amber-950 flex items-center gap-2">
             <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
             <span>
-              <strong>No-Post actif</strong> (séjour espèces sans acompte) : les extras sont bloqués sur la Fenêtre 1 jusqu&apos;à encaissement d&apos;un acompte (DEPOSIT).
+              <strong>No-Post actif</strong> (sÃ©jour espÃ¨ces sans acompte) : les extras sont bloquÃ©s sur la FenÃªtre 1 jusqu&apos;Ã  encaissement d&apos;un acompte (DEPOSIT).
             </span>
           </div>
         )}
@@ -299,45 +301,45 @@ export function FolioCashierView({
         {folio && (
           <div className="space-y-4">
             {folio.windows.map((win) => (
-              <section key={win.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <section key={win.id} className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[var(--hc-border)] flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-sm font-semibold text-slate-900">
+                    <h3 className="font-display text-sm font-semibold text-[var(--hc-text-1)]">
                       {win.windowNo === 1
-                        ? `Fenêtre 1 · Client (${win.payerName})`
-                        : `Fenêtre 2 · Société / Agence (${win.payerName})`}
+                        ? `FenÃªtre 1 Â· Client (${win.payerName})`
+                        : `FenÃªtre 2 Â· SociÃ©tÃ© / Agence (${win.payerName})`}
                     </h3>
                     <p className="text-xs text-slate-500">
                       {win.windowNo === 2 && win.directBillEnabled
-                        ? 'Facturation différée Société / Agence (Direct Bill AR)'
-                        : 'Règlement direct client (Extras & Solde individuel)'}
+                        ? 'Facturation diffÃ©rÃ©e SociÃ©tÃ© / Agence (Direct Bill AR)'
+                        : 'RÃ¨glement direct client (Extras & Solde individuel)'}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className="font-mono-num text-sm font-semibold text-slate-900">
+                    <span className="font-mono-num text-sm font-semibold text-[var(--hc-text-1)]">
                       {formatDzd(win.balanceMinor, cur)}
                     </span>
                     {canWrite && win.entries.length > 0 && (
                       <button
                         type="button"
                         onClick={() => void handleIssueInvoice(win.id)}
-                        className="h-8 px-3 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        className="h-8 px-3 rounded-md border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-xs font-medium text-[var(--hc-text-1)] inline-flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <FileText className="w-3.5 h-3.5" />
-                        Émettre facture
+                        Ã‰mettre facture
                       </button>
                     )}
                   </div>
                 </div>
 
                 {win.entries.length === 0 ? (
-                  <div className="p-5 text-xs text-slate-500">Aucune écriture sur cette fenêtre.</div>
+                  <div className="p-5 text-xs text-slate-500">Aucune Ã©criture sur cette fenÃªtre.</div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                      <thead className="bg-[var(--hc-bg-canvas)] border-b border-[var(--hc-border)] text-[var(--hc-text-2)]">
                         <tr>
-                          <th className="text-start font-medium px-5 py-2">Date · Seq</th>
+                          <th className="text-start font-medium px-5 py-2">Date Â· Seq</th>
                           <th className="text-start font-medium px-3 py-2">Prestation / Paiement</th>
                           <th className="text-start font-medium px-3 py-2">Type</th>
                           <th className="text-end font-medium px-3 py-2">Montant</th>
@@ -347,18 +349,18 @@ export function FolioCashierView({
                       <tbody className="divide-y divide-slate-100">
                         {win.entries.map((e) => (
                           <tr key={e.id}>
-                            <td className="px-5 py-2.5 font-mono-num text-slate-600">
-                              {e.businessDate} · #{e.chainSeq}
+                            <td className="px-5 py-2.5 font-mono-num text-[var(--hc-text-2)]">
+                              {e.businessDate} Â· #{e.chainSeq}
                             </td>
                             <td className="px-3 py-2.5">
-                              <span className="font-medium text-slate-900">{e.transactionLabel}</span>
-                              {e.reference ? <span className="text-slate-500"> · {e.reference}</span> : null}
-                              {e.reasonCode ? <span className="text-amber-700"> · {e.reasonCode}</span> : null}
+                              <span className="font-medium text-[var(--hc-text-1)]">{e.transactionLabel}</span>
+                              {e.reference ? <span className="text-slate-500"> Â· {e.reference}</span> : null}
+                              {e.reasonCode ? <span className="text-amber-700"> Â· {e.reasonCode}</span> : null}
                             </td>
-                            <td className="px-3 py-2.5 text-slate-600">{e.entryType}</td>
+                            <td className="px-3 py-2.5 text-[var(--hc-text-2)]">{e.entryType}</td>
                             <td
                               className={`px-3 py-2.5 text-end font-mono-num font-medium ${
-                                e.amountMinor < 0 ? 'text-emerald-700' : 'text-slate-900'
+                                e.amountMinor < 0 ? 'text-emerald-700' : 'text-[var(--hc-text-1)]'
                               }`}
                             >
                               {formatDzd(e.amountMinor, cur)}
@@ -384,26 +386,41 @@ export function FolioCashierView({
               </section>
             ))}
 
-            {lastInvoiceId && (
-              <div className="p-3.5 bg-teal-50 border border-teal-200 rounded-lg flex items-center justify-between text-xs text-teal-900">
-                <span>Facture générée et enregistrée dans le coffre immuable.</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void apiDownloadFile(
-                      `/invoices/${lastInvoiceId}/pdf`,
-                      `facture-${lastInvoiceId}.pdf`
-                    ).catch((err) =>
-                      onNotify('err', err instanceof Error ? err.message : 'Erreur téléchargement PDF.')
-                    )
-                  }
-                  className="font-semibold underline whitespace-nowrap hover:text-teal-700"
-                >
-                  Télécharger le PDF
-                </button>
-              </div>
+            {selectedResId && (
+              <FolioInvoicesPanel
+                reservationId={selectedResId}
+                currencyCode={cur}
+                canWrite={canWrite}
+                managerPin={managerPin}
+                refreshToken={invoiceRefreshToken}
+                onIssuedCreditNote={() => {
+                  setInvoiceRefreshToken((t) => t + 1);
+                  void loadCashierAndOptions();
+                }}
+                onNotify={onNotify}
+              />
             )}
           </div>
+        )}
+
+        {canWrite && folio && folio.status === 'OPEN' && selectedResId && (
+          <FolioRoutingPanel
+            reservationId={selectedResId}
+            hasWindow2={folio.windows.some((w) => w.windowNo === 2)}
+            currencyCode={cur}
+            chargeCodes={chargeCodes.map((c) => ({ id: c.id, code: c.code, label: c.label }))}
+            entries={folio.windows.flatMap((w) =>
+              w.entries.map((e) => ({
+                id: e.id,
+                windowNo: w.windowNo,
+                transactionLabel: e.transactionLabel,
+                entryType: e.entryType,
+                amountMinor: e.amountMinor,
+              }))
+            )}
+            onDone={() => void loadCashierAndOptions()}
+            onNotify={onNotify}
+          />
         )}
 
         {canWrite && folio && folio.status === 'OPEN' && selectedResId && (

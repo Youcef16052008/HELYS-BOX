@@ -1,0 +1,15 @@
+# Point d'entree Caddy dual-mode : local-box (LAN) ou cloud-vps (HOSTARTS Alger)
+# Selectionner le profil via import Caddyfile.local ou Caddyfile.vps selon HELYS_DEPLOY_MODE.
+{$HELYS_DOMAIN:localhost} {
+	encode gzip zstd
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), microphone=()"
+		-Server
+	}
+
+	reverse_proxy helys-app:3000
+}

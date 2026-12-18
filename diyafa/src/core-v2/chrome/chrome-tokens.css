@@ -1,6 +1,6 @@
 /* ==========================================================================
-   HELYS CHANTIER 2 — SEMANTIC TOKENS (OBSIDIAN DARK & ALABASTER LIGHT)
-   WCAG AA+ contrast, logical RTL support, text size & display density
+   HELYS DESIGN SYSTEM — SEMANTIC TOKENS & 6 BRAND PALETTES (LIGHT + DARK)
+   Strict decoupling: brand palettes vs locked operational status colors.
    ========================================================================== */
 
 :root {
@@ -9,13 +9,14 @@
   --hc-font-display: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', 'Inter', sans-serif;
   --hc-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
-  --hc-emerald: #10b981;
-  --hc-emerald-soft: rgba(16, 185, 129, 0.14);
+  /* Legacy accent helpers */
+  --hc-emerald: #15803d;
+  --hc-emerald-soft: rgba(21, 128, 61, 0.14);
   --hc-amber: #d97706;
   --hc-amber-soft: rgba(217, 119, 6, 0.15);
-  --hc-rose: #f43f5e;
-  --hc-rose-soft: rgba(244, 63, 94, 0.14);
-  --hc-teal: #0f766e;
+  --hc-rose: #dc2626;
+  --hc-rose-soft: rgba(220, 38, 38, 0.14);
+  --hc-teal: #0f6270;
 
   --hc-pad-page: 24px;
   --hc-pad-card: 18px;
@@ -43,79 +44,298 @@ html[data-density='compact'] {
   --hc-row-py: 7px;
 }
 
-/* Dark theme (Obsidian Precision — WCAG AA+ verified) */
-html[data-theme='dark'] {
-  --hc-bg-app: #09090b;
-  --hc-bg-sidebar: #0d0d10;
-  --hc-bg-surface: #111114;
-  --hc-bg-surface-2: #18181d;
-  --hc-bg-hover: rgba(255, 255, 255, 0.06);
-  --hc-bg-active: rgba(255, 255, 255, 0.11);
-  --hc-border: rgba(255, 255, 255, 0.09);
-  --hc-border-strong: rgba(255, 255, 255, 0.18);
-  --hc-text-1: #f4f4f5;
-  --hc-text-2: #c4c4cc;
-  --hc-text-3: #9696a3;
-  --hc-accent-bg: #f4f4f5;
-  --hc-accent-fg: #09090b;
-  --hc-classic-sb: #0c101a;
-  --hc-classic-sb-text: #e2e8f0;
-  --hc-classic-sb-muted: #94a3b8;
-  --hc-classic-sb-border: rgba(255, 255, 255, 0.09);
-  --hc-emerald-text: #34d399;
-  --hc-amber-text: #fbbf24;
-  --hc-rose-text: #fb7185;
-  --hc-copper: #c98a5b;
-  --hc-copper-strong: #e0a577;
-  --hc-copper-soft: rgba(201, 138, 91, 0.15);
-  --hc-copper-border: rgba(201, 138, 91, 0.38);
-  --hc-copper-fg: #09090b;
-  --hc-chart-prev: rgba(161, 161, 170, 0.6);
-  --hc-chart-grid: rgba(255, 255, 255, 0.07);
-  --hc-shadow-pop: 0 20px 50px rgba(0, 0, 0, 0.6);
-  --hc-shadow-float: 0 12px 36px rgba(0, 0, 0, 0.48);
-  --hc-backdrop: rgba(4, 5, 8, 0.72);
-  color-scheme: dark;
-}
-
-/* Light theme (Alabaster Precision & Brushed Copper — WCAG AA+ verified) */
+/* ==========================================================================
+   LOCKED OPERATIONAL STATUS TOKENS (INDEPENDENT OF BRAND PALETTE)
+   ========================================================================== */
 html[data-theme='light'] {
-  --hc-bg-app: #f7f7f8;
-  --hc-bg-sidebar: #f1f2f4;
-  --hc-bg-surface: #ffffff;
-  --hc-bg-surface-2: #f4f5f7;
-  --hc-bg-hover: rgba(15, 23, 42, 0.05);
-  --hc-bg-active: rgba(15, 23, 42, 0.09);
-  --hc-border: rgba(15, 23, 42, 0.1);
-  --hc-border-strong: rgba(15, 23, 42, 0.2);
-  --hc-text-1: #0f172a;
-  --hc-text-2: #334155;
-  --hc-text-3: #475569;
-  --hc-accent-bg: #0f172a;
-  --hc-accent-fg: #ffffff;
-  --hc-classic-sb: #0f172a;
-  --hc-classic-sb-text: #e2e8f0;
-  --hc-classic-sb-muted: #94a3b8;
-  --hc-classic-sb-border: #1e293b;
-  --hc-emerald-text: #047857;
-  --hc-amber-text: #b45309;
-  --hc-rose-text: #be123c;
-  --hc-copper: #9a5b2c;
-  --hc-copper-strong: #7c441b;
-  --hc-copper-soft: rgba(154, 91, 44, 0.11);
-  --hc-copper-border: rgba(154, 91, 44, 0.34);
-  --hc-copper-fg: #ffffff;
-  --hc-chart-prev: rgba(100, 116, 139, 0.58);
-  --hc-chart-grid: rgba(15, 23, 42, 0.08);
+  --hc-status-critical: #dc2626;
+  --hc-status-warning: #d97706;
+  --hc-status-info: #2563eb;
+  --hc-status-ok: #15803d;
+  --hc-status-ooo: #ea580c;
+  --hc-emerald-text: var(--hc-status-ok);
+  --hc-amber-text: var(--hc-status-warning);
+  --hc-rose-text: var(--hc-status-critical);
+
   --hc-shadow-pop: 0 20px 48px rgba(15, 23, 42, 0.14);
   --hc-shadow-float: 0 8px 28px rgba(15, 23, 42, 0.08);
   --hc-backdrop: rgba(15, 23, 42, 0.36);
+  --hc-chart-prev: rgba(82, 100, 112, 0.58);
+  --hc-chart-grid: rgba(15, 23, 42, 0.08);
   color-scheme: light;
 }
 
+html[data-theme='dark'] {
+  --hc-status-critical: #f87171;
+  --hc-status-warning: #fbbf24;
+  --hc-status-info: #60a5fa;
+  --hc-status-ok: #4ade80;
+  --hc-status-ooo: #fb923c;
+  --hc-emerald-text: var(--hc-status-ok);
+  --hc-amber-text: var(--hc-status-warning);
+  --hc-rose-text: var(--hc-status-critical);
+
+  --hc-shadow-pop: 0 20px 50px rgba(0, 0, 0, 0.6);
+  --hc-shadow-float: 0 12px 36px rgba(0, 0, 0, 0.48);
+  --hc-backdrop: rgba(4, 5, 8, 0.72);
+  --hc-chart-prev: rgba(161, 161, 170, 0.6);
+  --hc-chart-grid: rgba(255, 255, 255, 0.07);
+  color-scheme: dark;
+}
+
+/* ==========================================================================
+   PALETTE 1 (DEFAULT): petrol-signature
+   ========================================================================== */
+html[data-theme='light'],
+html[data-theme='light'][data-palette='petrol-signature'] {
+  --hc-sidebar-bg: #0d343e;
+  --hc-sidebar-ink: #e2f1f4;
+  --hc-canvas: #f3f5f6;
+  --hc-surface: #ffffff;
+  --hc-surface-elevated: #f8fafb;
+  --hc-border: #dce3e6;
+  --hc-border-strong: #c4d0d5;
+  --hc-ink: #0f172a;
+  --hc-ink-muted: #526470;
+  --hc-accent: #0f6270;
+  --hc-accent-hover: #0b4d58;
+  --hc-on-accent: #ffffff;
+  --hc-logo-color: #ffffff;
+  --hc-logo-surface-color: #0d343e;
+}
+
+html[data-theme='dark'],
+html[data-theme='dark'][data-palette='petrol-signature'] {
+  --hc-sidebar-bg: #0c0d0f;
+  --hc-sidebar-ink: #e7e5e4;
+  --hc-canvas: #111214;
+  --hc-surface: #1a1c1f;
+  --hc-surface-elevated: #23262b;
+  --hc-border: #2b2f36;
+  --hc-border-strong: #3b4049;
+  --hc-ink: #f5f5f4;
+  --hc-ink-muted: #a1a1aa;
+  --hc-accent: #d4af6a;
+  --hc-accent-hover: #c49e57;
+  --hc-on-accent: #111214;
+  --hc-logo-color: #d4af6a;
+  --hc-logo-surface-color: #d4af6a;
+}
+
+/* ==========================================================================
+   PALETTE 2: emerald-alabaster (Luxe 5★ Émeraude Forêt & Albâtre)
+   ========================================================================== */
+html[data-theme='light'][data-palette='emerald-alabaster'] {
+  --hc-sidebar-bg: #0f2e24;
+  --hc-sidebar-ink: #e6f2ee;
+  --hc-canvas: #f7f5f0;
+  --hc-surface: #ffffff;
+  --hc-surface-elevated: #fbf9f5;
+  --hc-border: #e5e0d5;
+  --hc-border-strong: #d3cbbd;
+  --hc-ink: #14221c;
+  --hc-ink-muted: #4a5d54;
+  --hc-accent: #b8924a;
+  --hc-accent-hover: #9e7b3b;
+  --hc-on-accent: #ffffff;
+  --hc-logo-color: #f7f5f0;
+  --hc-logo-surface-color: #0f2e24;
+}
+
+html[data-theme='dark'][data-palette='emerald-alabaster'] {
+  --hc-sidebar-bg: #091c16;
+  --hc-sidebar-ink: #e6efea;
+  --hc-canvas: #0d241c;
+  --hc-surface: #133026;
+  --hc-surface-elevated: #193d31;
+  --hc-border: #1f4437;
+  --hc-border-strong: #2b5a49;
+  --hc-ink: #f3f1ea;
+  --hc-ink-muted: #a7beb4;
+  --hc-accent: #d4af6a;
+  --hc-accent-hover: #e2c07e;
+  --hc-on-accent: #091c16;
+  --hc-logo-color: #d4af6a;
+  --hc-logo-surface-color: #d4af6a;
+}
+
+/* ==========================================================================
+   PALETTE 3: slate-mint (Ardoise Minuit & Menthe Glacier)
+   ========================================================================== */
+html[data-theme='light'][data-palette='slate-mint'] {
+  --hc-sidebar-bg: #152028;
+  --hc-sidebar-ink: #e2ecef;
+  --hc-canvas: #f2f6f7;
+  --hc-surface: #ffffff;
+  --hc-surface-elevated: #f7fafb;
+  --hc-border: #d9e4e8;
+  --hc-border-strong: #c2d2d8;
+  --hc-ink: #0f1b24;
+  --hc-ink-muted: #4b5e6b;
+  --hc-accent: #2a8b78;
+  --hc-accent-hover: #227262;
+  --hc-on-accent: #ffffff;
+  --hc-logo-color: #6ec5b0;
+  --hc-logo-surface-color: #152028;
+}
+
+html[data-theme='dark'][data-palette='slate-mint'] {
+  --hc-sidebar-bg: #0c1116;
+  --hc-sidebar-ink: #e2e8f0;
+  --hc-canvas: #11161b;
+  --hc-surface: #192128;
+  --hc-surface-elevated: #212b34;
+  --hc-border: #26333d;
+  --hc-border-strong: #344654;
+  --hc-ink: #f1f5f9;
+  --hc-ink-muted: #94a3b8;
+  --hc-accent: #6ec5b0;
+  --hc-accent-hover: #83d2bf;
+  --hc-on-accent: #0c1116;
+  --hc-logo-color: #6ec5b0;
+  --hc-logo-surface-color: #6ec5b0;
+}
+
+/* ==========================================================================
+   PALETTE 4: graphite-sage (Graphite & Sauge Botanique)
+   ========================================================================== */
+html[data-theme='light'][data-palette='graphite-sage'] {
+  --hc-sidebar-bg: #ffffff;
+  --hc-sidebar-ink: #1f2124;
+  --hc-canvas: #f3f3f1;
+  --hc-surface: #ffffff;
+  --hc-surface-elevated: #f7f7f5;
+  --hc-border: #e2e2dd;
+  --hc-border-strong: #cbcbc4;
+  --hc-ink: #1f2124;
+  --hc-ink-muted: #5a5e63;
+  --hc-accent: #5f7a6a;
+  --hc-accent-hover: #4e6658;
+  --hc-on-accent: #ffffff;
+  --hc-logo-color: #1f2124;
+  --hc-logo-surface-color: #1f2124;
+}
+
+html[data-theme='dark'][data-palette='graphite-sage'] {
+  --hc-sidebar-bg: #141618;
+  --hc-sidebar-ink: #e5e7e4;
+  --hc-canvas: #181a1c;
+  --hc-surface: #212427;
+  --hc-surface-elevated: #2a2e32;
+  --hc-border: #2e3237;
+  --hc-border-strong: #3f444a;
+  --hc-ink: #f1f2f0;
+  --hc-ink-muted: #a1a6a0;
+  --hc-accent: #84a592;
+  --hc-accent-hover: #97b6a4;
+  --hc-on-accent: #141618;
+  --hc-logo-color: #f1f2f0;
+  --hc-logo-surface-color: #f1f2f0;
+}
+
+/* ==========================================================================
+   PALETTE 5: pulse-lime (Obsidienne & Vert Lime / Contraste Forêt en Clair)
+   ========================================================================== */
+html[data-theme='light'][data-palette='pulse-lime'] {
+  --hc-sidebar-bg: #111418;
+  --hc-sidebar-ink: #e2e8f0;
+  --hc-canvas: #f5f7f4;
+  --hc-surface: #ffffff;
+  --hc-surface-elevated: #f0f3ee;
+  --hc-border: #dce2d9;
+  --hc-border-strong: #c4cec0;
+  --hc-ink: #0f172a;
+  --hc-ink-muted: #475569;
+  --hc-accent: #163b2b;
+  --hc-accent-hover: #1e4f3a;
+  --hc-on-accent: #ffffff;
+  --hc-logo-color: #b9f33b;
+  --hc-logo-surface-color: #163b2b;
+}
+
+html[data-theme='dark'][data-palette='pulse-lime'] {
+  --hc-sidebar-bg: #0b0d10;
+  --hc-sidebar-ink: #e2e8f0;
+  --hc-canvas: #0f1115;
+  --hc-surface: #171a21;
+  --hc-surface-elevated: #1f242d;
+  --hc-border: #252a34;
+  --hc-border-strong: #353c4a;
+  --hc-ink: #f8fafc;
+  --hc-ink-muted: #94a3b8;
+  --hc-accent: #b9f33b;
+  --hc-accent-hover: #c8f75e;
+  --hc-on-accent: #0b0d10;
+  --hc-logo-color: #b9f33b;
+  --hc-logo-surface-color: #b9f33b;
+}
+
+/* ==========================================================================
+   PALETTE 6: monochrome (Noir & Blanc Pur)
+   ========================================================================== */
+html[data-theme='light'][data-palette='monochrome'] {
+  --hc-sidebar-bg: #ffffff;
+  --hc-sidebar-ink: #0a0a0a;
+  --hc-canvas: #fafafa;
+  --hc-surface: #ffffff;
+  --hc-surface-elevated: #f4f4f5;
+  --hc-border: #e5e5e5;
+  --hc-border-strong: #cccccc;
+  --hc-ink: #0a0a0a;
+  --hc-ink-muted: #525252;
+  --hc-accent: #111111;
+  --hc-accent-hover: #262626;
+  --hc-on-accent: #ffffff;
+  --hc-logo-color: #000000;
+  --hc-logo-surface-color: #000000;
+}
+
+html[data-theme='dark'][data-palette='monochrome'] {
+  --hc-sidebar-bg: #0a0a0a;
+  --hc-sidebar-ink: #f5f5f5;
+  --hc-canvas: #0f0f0f;
+  --hc-surface: #171717;
+  --hc-surface-elevated: #202020;
+  --hc-border: #292929;
+  --hc-border-strong: #3d3d3d;
+  --hc-ink: #fafafa;
+  --hc-ink-muted: #a3a3a3;
+  --hc-accent: #ffffff;
+  --hc-accent-hover: #e5e5e5;
+  --hc-on-accent: #0a0a0a;
+  --hc-logo-color: #ffffff;
+  --hc-logo-surface-color: #ffffff;
+}
+
+/* ==========================================================================
+   BRIDGE: LEGACY --hc-* ALIASES MAPPED TO SEMANTIC TOKENS
+   ========================================================================== */
+html[data-theme] {
+  --hc-bg-app: var(--hc-canvas);
+  --hc-bg-sidebar: var(--hc-sidebar-bg);
+  --hc-bg-surface: var(--hc-surface);
+  --hc-bg-surface-2: var(--hc-surface-elevated);
+  --hc-bg-hover: color-mix(in srgb, var(--hc-ink) 6%, transparent);
+  --hc-bg-active: color-mix(in srgb, var(--hc-ink) 11%, transparent);
+  --hc-text-1: var(--hc-ink);
+  --hc-text-2: var(--hc-ink-muted);
+  --hc-text-3: var(--hc-ink-muted);
+  --hc-accent-bg: var(--hc-accent);
+  --hc-accent-fg: var(--hc-on-accent);
+  --hc-classic-sb: var(--hc-sidebar-bg);
+  --hc-classic-sb-text: var(--hc-sidebar-ink);
+  --hc-classic-sb-muted: color-mix(in srgb, var(--hc-sidebar-ink) 65%, transparent);
+  --hc-classic-sb-border: color-mix(in srgb, var(--hc-sidebar-ink) 12%, transparent);
+  --hc-copper: var(--hc-accent);
+  --hc-copper-strong: var(--hc-accent-hover);
+  --hc-copper-soft: color-mix(in srgb, var(--hc-accent) 14%, transparent);
+  --hc-copper-border: color-mix(in srgb, var(--hc-accent) 36%, transparent);
+  --hc-copper-fg: var(--hc-on-accent);
+}
+
 html[data-theme] body {
-  background-color: var(--hc-bg-app);
-  color: var(--hc-text-1);
+  background-color: var(--hc-canvas);
+  color: var(--hc-ink);
   font-family: var(--hc-font-sans);
 }
 
@@ -124,12 +344,11 @@ html[dir='rtl'] body {
 }
 
 /* ==========================================================================
-   DARK-MODE & DENSITY HARMONIZATION FOR EXISTING OPERATIONAL VIEWS
-   Applies cleanly to FrontDesk, Reservations, Folio, HK, NightAudit, Reports
+   DARK-MODE & DENSITY HARMONIZATION FOR OPERATIONAL VIEWS
    ========================================================================== */
 html[data-theme='dark'] .helys-workspace .bg-white {
-  background-color: var(--hc-bg-surface) !important;
-  color: var(--hc-text-1);
+  background-color: var(--hc-surface) !important;
+  color: var(--hc-ink);
 }
 html[data-theme='dark'] .helys-workspace .bg-slate-50,
 html[data-theme='dark'] .helys-workspace .bg-slate-50\/60,
@@ -137,7 +356,7 @@ html[data-theme='dark'] .helys-workspace .bg-slate-100,
 html[data-theme='dark'] .helys-workspace .hover\:bg-slate-50:hover,
 html[data-theme='dark'] .helys-workspace .hover\:bg-slate-50\/70:hover,
 html[data-theme='dark'] .helys-workspace .hover\:bg-slate-100:hover {
-  background-color: var(--hc-bg-surface-2) !important;
+  background-color: var(--hc-surface-elevated) !important;
 }
 html[data-theme='dark'] .helys-workspace .border-slate-200,
 html[data-theme='dark'] .helys-workspace .border-slate-300,
@@ -148,52 +367,20 @@ html[data-theme='dark'] .helys-workspace .divide-slate-200 > :not(:first-child) 
 }
 html[data-theme='dark'] .helys-workspace .text-slate-900,
 html[data-theme='dark'] .helys-workspace .text-slate-800 {
-  color: var(--hc-text-1) !important;
+  color: var(--hc-ink) !important;
 }
 html[data-theme='dark'] .helys-workspace .text-slate-700,
-html[data-theme='dark'] .helys-workspace .text-slate-600 {
-  color: var(--hc-text-2) !important;
-}
+html[data-theme='dark'] .helys-workspace .text-slate-600,
 html[data-theme='dark'] .helys-workspace .text-slate-500,
 html[data-theme='dark'] .helys-workspace .text-slate-400 {
-  color: var(--hc-text-3) !important;
+  color: var(--hc-ink-muted) !important;
 }
 html[data-theme='dark'] .helys-workspace input,
 html[data-theme='dark'] .helys-workspace select,
 html[data-theme='dark'] .helys-workspace textarea {
-  background-color: var(--hc-bg-surface-2);
-  color: var(--hc-text-1);
+  background-color: var(--hc-surface-elevated);
+  color: var(--hc-ink);
   border-color: var(--hc-border-strong);
-}
-html[data-theme='dark'] .helys-workspace .bg-emerald-50 {
-  background-color: rgba(16, 185, 129, 0.14) !important;
-  border-color: rgba(16, 185, 129, 0.35) !important;
-  color: #6ee7b7 !important;
-}
-html[data-theme='dark'] .helys-workspace .bg-rose-50 {
-  background-color: rgba(244, 63, 94, 0.14) !important;
-  border-color: rgba(244, 63, 94, 0.35) !important;
-  color: #fda4af !important;
-}
-html[data-theme='dark'] .helys-workspace .bg-amber-50 {
-  background-color: rgba(217, 119, 6, 0.16) !important;
-  border-color: rgba(217, 119, 6, 0.35) !important;
-  color: #fcd34d !important;
-}
-html[data-theme='dark'] .helys-workspace .bg-sky-50 {
-  background-color: rgba(14, 165, 233, 0.14) !important;
-  border-color: rgba(14, 165, 233, 0.38) !important;
-  color: #7dd3fc !important;
-}
-html[data-theme='dark'] .helys-workspace .bg-orange-50 {
-  background-color: rgba(234, 88, 12, 0.16) !important;
-  border-color: rgba(234, 88, 12, 0.4) !important;
-  color: #fdba74 !important;
-}
-html[data-theme='dark'] .helys-workspace .bg-teal-50 {
-  background-color: rgba(20, 184, 166, 0.14) !important;
-  border-color: rgba(20, 184, 166, 0.35) !important;
-  color: #5eead4 !important;
 }
 
 /* Compact density rules for operational tables and cards */

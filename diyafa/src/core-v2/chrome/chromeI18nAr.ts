@@ -71,6 +71,8 @@ export const CHROME_I18N_AR: ChromeDictionary = {
     themeDark: 'داكن',
     themeLight: 'فاتح',
     themeSystem: 'النظام',
+    paletteHeading: 'لوحة ألوان العلامة',
+    paletteDesc: 'تخصيص ألوان الواجهة مع تثبيت ألوان حالات الاستقبال والصندوق.',
     localeHeading: 'اللغة واتجاه العرض',
     localeDesc: 'تبديل فوري بين الفرنسية والعربية (RTL) والإنجليزية.',
     textSizeHeading: 'حجم النص',

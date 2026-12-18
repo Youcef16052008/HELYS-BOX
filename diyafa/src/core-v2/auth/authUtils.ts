@@ -1,4 +1,4 @@
-export type AuthLang = 'fr' | 'en';
+export type AuthLang = 'fr' | 'en' | 'ar';
 export type AuthTheme = 'dark' | 'light';
 export type AuthTabId = 'login' | 'register' | 'pin';
 export type StructureMode = 'SINGLE' | 'MULTI';

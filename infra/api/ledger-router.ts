@@ -20,6 +20,9 @@ import {
   upsertSecurityPolicy,
   verifyInvoiceChain,
 } from '../ledger/cashier-invoice-service.ts';
+import { listReservationInvoices } from '../ledger/invoice-query-service.ts';
+import { transferEntryBetweenWindows } from '../ledger/window-transfer-service.ts';
+import { renderInvoicePdfUnicode } from '../../core/pdf/unicode-pdf.ts';
 import {
   hasTable,
   resolveAuthorizedPropertyId,
@@ -287,10 +290,44 @@ export function createLedgerRouter(db: DatabaseSync, options: LedgerRouterOption
     }
   });
 
+  // 2b. Transfert ecriture Fenetre 1 <-> Fenetre 2
+  router.post('/entries/:entryId/transfer-window', requireRoles(...FIN_WRITE), (req: AuthedRequest, res: Response) => {
+    try {
+      const entryId = parsePositiveInt(req.params.entryId, 'entryId');
+      const targetWindowNo = Number(req.body?.targetWindowNo) === 2 ? 2 : 1;
+      const propertyId = resolveReqProp(req, 'body');
+      runIdempotentJson(db, req, res, {
+        propertyId,
+        actorUserId: req.actor!.userId,
+        defaultStatus: 201,
+        execute: () =>
+          transferEntryBetweenWindows(db, {
+            entryId,
+            targetWindowNo,
+            propertyId,
+            actorUserId: req.actor!.userId,
+            reasonCode: typeof req.body?.reasonCode === 'string' ? req.body.reasonCode : undefined,
+          }),
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   // 3. Cashier & Shifts (Blind Closing)
   registerLedgerShiftRoutes(router, db, { requireRoles, parsePositiveInt, resolveReqProp, sendError });
 
   // 4. Invoices (JSON + PDF + Chain) & Check-out
+  router.get('/folios/:reservationId/invoices', requireRoles(...FIN_READ), (req: AuthedRequest, res: Response) => {
+    try {
+      const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
+      authorizeReservationProp(req, reservationId);
+      res.json({ invoices: listReservationInvoices(db, reservationId) });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   router.post('/invoices', requireRoles(...FIN_WRITE), (req: AuthedRequest, res: Response) => {
     try {
       const folioWindowId = parsePositiveInt(req.body?.folioWindowId, 'folioWindowId');
@@ -311,6 +348,10 @@ export function createLedgerRouter(db: DatabaseSync, options: LedgerRouterOption
             docType: (typeof req.body?.docType === 'string' ? req.body.docType : 'INV') as 'INV' | 'CN' | 'REC',
             managerPin: readManagerPin(req),
             reasonCode: typeof req.body?.reasonCode === 'string' ? req.body.reasonCode : undefined,
+            originInvoiceId:
+              req.body?.originInvoiceId === undefined
+                ? undefined
+                : parsePositiveInt(req.body.originInvoiceId, 'originInvoiceId'),
           }).invoice,
       });
     } catch (err) {
@@ -326,7 +367,7 @@ export function createLedgerRouter(db: DatabaseSync, options: LedgerRouterOption
     }
   });
 
-  router.get('/invoices/:id/pdf', requireRoles(...FIN_READ), (req: AuthedRequest, res: Response) => {
+  router.get('/invoices/:id/pdf', requireRoles(...FIN_READ), async (req: AuthedRequest, res: Response) => {
     try {
       const invoiceId = parsePositiveInt(req.params.id, 'id');
       if (hasTable(db, 'properties')) {
@@ -344,7 +385,16 @@ export function createLedgerRouter(db: DatabaseSync, options: LedgerRouterOption
           resolveAuthorizedPropertyId(db, req.actor!.userId, invRow.property_id);
         }
       }
-      const { invoice, pdfBuffer } = getInvoiceWithPdf(db, invoiceId);
+      const isDuplicate = req.query.duplicate === '1' || req.query.duplicate === 'true';
+      const { invoice, pdfBuffer: fallbackBuffer } = getInvoiceWithPdf(db, invoiceId, isDuplicate);
+      const snapStr = JSON.stringify(invoice.snapshot);
+      const needsUnicode = isDuplicate || Array.from(snapStr).some((ch) => ch.charCodeAt(0) > 255);
+      const pdfBuffer = needsUnicode
+        ? await renderInvoicePdfUnicode(invoice.snapshot, {
+            isDuplicate,
+            docHash: invoice.docHash,
+          }).catch(() => fallbackBuffer)
+        : fallbackBuffer;
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="${invoice.invoiceNo}.pdf"`);
       res.send(pdfBuffer);

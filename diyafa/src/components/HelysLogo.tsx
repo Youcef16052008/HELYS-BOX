@@ -70,7 +70,14 @@ export function HelysLogo({
   );
 
   if (variant === 'mark') {
-    return <span className={`inline-flex items-center justify-center ${className}`.trim()}>{mark}</span>;
+    return (
+      <span
+        className={`inline-flex items-center justify-center ${className}`.trim()}
+        style={{ color: 'var(--hc-logo-color, currentColor)' }}
+      >
+        {mark}
+      </span>
+    );
   }
 
   const wordmarkStyle: CSSProperties = {
@@ -85,7 +92,7 @@ export function HelysLogo({
   return (
     <span
       className={`inline-flex items-center select-none whitespace-nowrap ${className}`.trim()}
-      style={{ gap: `${dims.gap}px` }}
+      style={{ gap: `${dims.gap}px`, color: 'var(--hc-logo-color, currentColor)' }}
       aria-label={ariaLabel}
     >
       {mark}

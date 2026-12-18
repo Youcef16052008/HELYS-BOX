@@ -9,6 +9,8 @@ import { createOperationsRouter } from './operations-router.ts';
 import { createLedgerRouter } from './ledger-router.ts';
 import { createNightAuditRouter } from './night-audit-router.ts';
 import { createUserPreferencesRouter } from './user-preferences-router.ts';
+import { createPropertySettingsRouter } from './property-settings-router.ts';
+import { createBackupRouter } from './backup-router.ts';
 import { createOnboardingRouter } from './onboarding-router.ts';
 import { createDashboardRouter } from './dashboard-router.ts';
 import { createMorningBriefRouter } from './morning-brief-router.ts';
@@ -46,6 +48,8 @@ export function createHelysApiBundle(db: DatabaseSync, options?: CoreV2ApiOption
 
   v2Router.use(createAuthAndInventoryRouter(db, signer));
   v2Router.use(createUserPreferencesRouter(db, signer));
+  v2Router.use(createPropertySettingsRouter(db, signer));
+  v2Router.use(createBackupRouter(db, signer));
   v2Router.use(createStaffRouter(db, signer));
   v2Router.use(onboardingRouter);
   v2Router.use(dashboardRouter);

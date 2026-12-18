@@ -82,6 +82,7 @@ test('User preferences persist per user with strict validation and isolation', a
     assert.deepEqual(rereadBody.preferences, {
       layout: 'reception-pro',
       theme: 'light',
+      colorPalette: 'petrol-signature',
       locale: 'ar',
       textSize: 'large',
       density: 'compact',

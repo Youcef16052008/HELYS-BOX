@@ -66,11 +66,11 @@ export function HousekeepingView({
         method: 'PATCH',
         body: JSON.stringify({ hkStatus }),
       });
-      onNotify('ok', `Statut ménage mis à jour (${dict.states[hkStatus]}).`);
+      onNotify('ok', `Statut mÃ©nage mis Ã  jour (${dict.states[hkStatus]}).`);
       onRefresh();
       await loadBoard();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur mise à jour statut ménage.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur mise Ã  jour statut mÃ©nage.');
     }
   }
 
@@ -90,7 +90,7 @@ export function HousekeepingView({
       if (out.discrepancy) {
         onNotify(
           'err',
-          `Écart ${out.discrepancy.discrepancyType} détecté sur Ch. ${out.roomNumber} (alerte Direction envoyée).`
+          `Ã‰cart ${out.discrepancy.discrepancyType} dÃ©tectÃ© sur Ch. ${out.roomNumber} (alerte Direction envoyÃ©e).`
         );
       } else {
         onNotify('ok', `Constat physique Ch. ${out.roomNumber} conforme.`);
@@ -114,7 +114,7 @@ export function HousekeepingView({
         }),
       });
       setBlockReason('');
-      onNotify('ok', `Ticket ${nextBlockType} enregistré (${reason}).`);
+      onNotify('ok', `Ticket ${nextBlockType} enregistrÃ© (${reason}).`);
       onRefresh();
       await loadBoard();
     } catch (err) {
@@ -131,13 +131,13 @@ export function HousekeepingView({
       onNotify(
         'ok',
         res.roomHkStatus === 'PICKUP'
-          ? 'OOO réparé · Chambre passée automatiquement en Retouche (PICKUP).'
-          : 'Blocage technique levé.'
+          ? 'OOO rÃ©parÃ© Â· Chambre passÃ©e automatiquement en Retouche (PICKUP).'
+          : 'Blocage technique levÃ©.'
       );
       onRefresh();
       await loadBoard();
     } catch (err) {
-      onNotify('err', err instanceof Error ? err.message : 'Erreur réparation blocage.');
+      onNotify('err', err instanceof Error ? err.message : 'Erreur rÃ©paration blocage.');
     }
   }
 
@@ -148,12 +148,12 @@ export function HousekeepingView({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+        <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-[var(--hc-border)]">
           <button
             type="button"
             onClick={() => setViewMode('pwa')}
             className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
-              viewMode === 'pwa' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              viewMode === 'pwa' ? 'bg-slate-900 text-white' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
             }`}
           >
             <Smartphone className="w-3.5 h-3.5" />
@@ -163,7 +163,7 @@ export function HousekeepingView({
             type="button"
             onClick={() => setViewMode('table')}
             className={`h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 ${
-              viewMode === 'table' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
+              viewMode === 'table' ? 'bg-slate-900 text-white' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5" />
@@ -176,7 +176,7 @@ export function HousekeepingView({
             <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
             <span>
               <strong>{dict.discrepanciesTitle} :</strong>{' '}
-              {discrepancies.map((d) => `Ch. ${d.roomNumber} (${d.discrepancyType})`).join(' · ')}
+              {discrepancies.map((d) => `Ch. ${d.roomNumber} (${d.discrepancyType})`).join(' Â· ')}
             </span>
           </div>
         )}
@@ -196,15 +196,15 @@ export function HousekeepingView({
         />
       ) : (
         <>
-          <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <section className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-[var(--hc-border)] flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-base font-semibold text-slate-900">
-                  Tableau des étages (cloisonné sans donnée financière)
+                <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">
+                  Tableau des Ã©tages (cloisonnÃ© sans donnÃ©e financiÃ¨re)
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {rooms.filter((r) => r.hkStatus === 'DIRTY').length} sales ·{' '}
-                  {rooms.filter((r) => r.hkStatus === 'CLEAN' || r.hkStatus === 'INSPECTED').length} prêtes ·{' '}
+                  {rooms.filter((r) => r.hkStatus === 'DIRTY').length} sales Â·{' '}
+                  {rooms.filter((r) => r.hkStatus === 'CLEAN' || r.hkStatus === 'INSPECTED').length} prÃªtes Â·{' '}
                   {oooRoomIds.size} OOO
                 </p>
               </div>
@@ -215,7 +215,7 @@ export function HousekeepingView({
                     type="button"
                     onClick={() => setStatusFilter(st)}
                     className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      statusFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                      statusFilter === st ? 'bg-[var(--hc-bg-surface)] text-[var(--hc-text-1)] shadow-xs' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
                     }`}
                   >
                     {st === 'ALL' ? 'Toutes' : dict.states[st]}
@@ -226,21 +226,21 @@ export function HousekeepingView({
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                <thead className="bg-[var(--hc-bg-canvas)] border-b border-[var(--hc-border)] text-xs text-[var(--hc-text-2)]">
                   <tr>
                     <th className="text-start font-medium px-5 py-2.5">Chambre</th>
-                    <th className="text-start font-medium px-4 py-2.5">Étage &amp; Type</th>
+                    <th className="text-start font-medium px-4 py-2.5">Ã‰tage &amp; Type</th>
                     <th className="text-start font-medium px-4 py-2.5">Occupation</th>
-                    <th className="text-start font-medium px-4 py-2.5">Priorité / État</th>
-                    <th className="text-end font-medium px-5 py-2.5">Statut ménage</th>
+                    <th className="text-start font-medium px-4 py-2.5">PrioritÃ© / Ã‰tat</th>
+                    <th className="text-end font-medium px-5 py-2.5">Statut mÃ©nage</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {visible.map((room) => {
                     const vState = resolveVisualState(room, oooRoomIds.has(room.roomId));
                     return (
-                      <tr key={room.roomId} className="hover:bg-slate-50/70">
-                        <td className="px-5 py-3 font-mono-num font-semibold text-slate-900">
+                      <tr key={room.roomId} className="hover:bg-[var(--hc-bg-canvas)]/70">
+                        <td className="px-5 py-3 font-mono-num font-semibold text-[var(--hc-text-1)]">
                           {room.roomNumber}
                           {vState === 'OOO' && (
                             <span className="ms-2 px-1.5 py-0.5 rounded bg-orange-600 text-white text-[10px] font-bold">
@@ -248,20 +248,20 @@ export function HousekeepingView({
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
-                          {dict.floorPrefix} {room.floor ?? '—'} · <span className="font-mono-num">{room.roomTypeCode}</span>
+                        <td className="px-4 py-3 text-xs text-[var(--hc-text-2)]">
+                          {dict.floorPrefix} {room.floor ?? 'â€”'} Â· <span className="font-mono-num">{room.roomTypeCode}</span>
                         </td>
-                        <td className="px-4 py-3 text-xs font-medium text-slate-700">
+                        <td className="px-4 py-3 text-xs font-medium text-[var(--hc-text-2)]">
                           {room.foStatus === 'OCCUPIED' ? dict.occupied : dict.vacant}
                         </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
+                        <td className="px-4 py-3 text-xs text-[var(--hc-text-2)]">
                           {room.oooReason
-                            ? `OOO · ${room.oooReason}`
+                            ? `OOO Â· ${room.oooReason}`
                             : room.queueEnteredAt
                               ? dict.queuePriority
                               : room.nextArrivalEta
-                                ? `ETA ${room.nextArrivalEta}${room.vipLevel && room.vipLevel !== 'NONE' ? ` · ${room.vipLevel}` : ''}`
-                                : '—'}
+                                ? `ETA ${room.nextArrivalEta}${room.vipLevel && room.vipLevel !== 'NONE' ? ` Â· ${room.vipLevel}` : ''}`
+                                : 'â€”'}
                         </td>
                         <td className="px-5 py-3 text-end">
                           <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
@@ -274,7 +274,7 @@ export function HousekeepingView({
                                 className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                                   room.hkStatus === st
                                     ? HK_STATE_STYLES[st].badge
-                                    : 'text-slate-600 hover:text-slate-900'
+                                    : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
                                 }`}
                               >
                                 {dict.states[st]}
@@ -290,10 +290,10 @@ export function HousekeepingView({
             </div>
           </section>
 
-          <section className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+          <section className="bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl p-5 space-y-4">
             <div className="flex items-center gap-2">
               <Wrench className="w-4 h-4 text-orange-600" />
-              <h2 className="font-display text-base font-semibold text-slate-900">
+              <h2 className="font-display text-base font-semibold text-[var(--hc-text-1)]">
                 Maintenance (OOO hors inventaire / OOS vendable)
               </h2>
             </div>
@@ -307,11 +307,11 @@ export function HousekeepingView({
                 className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end"
               >
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Chambre</label>
+                  <label className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">Chambre</label>
                   <select
                     value={blockRoomId}
                     onChange={(e) => setBlockRoomId(Number(e.target.value))}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm bg-white font-mono-num"
+                    className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm bg-[var(--hc-bg-surface)] font-mono-num"
                   >
                     {bootstrap.rooms.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -321,34 +321,34 @@ export function HousekeepingView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Type</label>
+                  <label className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">Type</label>
                   <select
                     value={blockType}
                     onChange={(e) => setBlockType(e.target.value as 'OOO' | 'OOS')}
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+                    className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm bg-[var(--hc-bg-surface)]"
                   >
                     <option value="OOO">OOO (Hors service)</option>
                     <option value="OOS">OOS (Reste vendable)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Fin</label>
+                  <label className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">Fin</label>
                   <input
                     type="date"
                     value={blockEnd}
                     onChange={(e) => setBlockEnd(e.target.value)}
                     required
-                    className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm font-mono-num"
+                    className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Motif</label>
+                  <label className="block text-xs font-medium text-[var(--hc-text-2)] mb-1">Motif</label>
                   <input
                     required
                     value={blockReason}
                     onChange={(e) => setBlockReason(e.target.value)}
                     placeholder="ex. Fuite salle de bain"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-300 text-sm"
+                    className="w-full h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] text-sm"
                   />
                 </div>
                 <button
@@ -367,14 +367,14 @@ export function HousekeepingView({
                 {blocks.map((b) => (
                   <div key={b.id} className="py-2.5 flex items-center justify-between text-sm">
                     <div>
-                      <span className="font-mono-num font-semibold text-slate-900">
+                      <span className="font-mono-num font-semibold text-[var(--hc-text-1)]">
                         Ch. {b.roomNumber ?? roomNumById.get(b.roomId) ?? b.roomId}
                       </span>
                       <span className="ms-2 text-xs font-bold text-orange-700">{b.blockType}</span>
                       <span className="ms-2 text-xs text-slate-500 font-mono-num">
-                        {b.startDate} → {b.endDate}
+                        {b.startDate} â†’ {b.endDate}
                       </span>
-                      <span className="ms-2 text-xs text-slate-700">· {b.reason}</span>
+                      <span className="ms-2 text-xs text-[var(--hc-text-2)]">Â· {b.reason}</span>
                     </div>
                     {canWrite && (
                       <button
@@ -382,7 +382,7 @@ export function HousekeepingView({
                         onClick={() => void handleRepairBlock(b.id)}
                         className="h-8 px-3 rounded-md border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-950 whitespace-nowrap"
                       >
-                        {b.blockType === 'OOO' ? 'Réparé → Pickup' : 'Lever'}
+                        {b.blockType === 'OOO' ? 'RÃ©parÃ© â†’ Pickup' : 'Lever'}
                       </button>
                     )}
                   </div>

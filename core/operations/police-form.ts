@@ -5,6 +5,8 @@
  * - Export CSV UTF-8 RFC-4180 protégé contre l'injection de formules tableur.
  */
 
+import { buildMultipageAsciiPdfBuffer, paginateLines } from '../pdf/multipage-pdf.ts';
+
 export type PoliceIdDocType = 'CNI' | 'PASSPORT' | 'PERMIS';
 
 export type PoliceMandatoryFieldKey =
@@ -81,6 +83,30 @@ function isNonEmpty(val: string | null | undefined): boolean {
   return typeof val === 'string' && val.trim().length > 0;
 }
 
+const MIN_BIRTH_YEAR = 1900;
+
+/**
+ * Date de naissance exploitable : format ISO réel (pas 2026-02-30), année
+ * plausible et jamais dans le futur. Une fiche de police 24h ne doit pas être
+ * déclarée complète avec une date impossible ou future.
+ */
+export function isValidPastBirthDate(value: string | null | undefined): boolean {
+  if (!value || !ISO_DATE_RE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  if (year < MIN_BIRTH_YEAR) return false;
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utc.getUTCFullYear() !== year ||
+    utc.getUTCMonth() !== month - 1 ||
+    utc.getUTCDate() !== day
+  ) {
+    return false;
+  }
+  const now = new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return utc.getTime() < todayUtc;
+}
+
 /**
  * Évalue la complétude réglementaire d'une fiche de police 24h.
  */
@@ -90,7 +116,7 @@ export function evaluatePoliceCompleteness(guest: PoliceGuestFields): PoliceComp
   if (!isNonEmpty(guest.lastName)) missingFields.push('lastName');
   if (!isNonEmpty(guest.firstName)) missingFields.push('firstName');
   if (!isNonEmpty(guest.nationality)) missingFields.push('nationality');
-  if (!guest.birthDate || !ISO_DATE_RE.test(guest.birthDate.trim())) missingFields.push('birthDate');
+  if (!guest.birthDate || !isValidPastBirthDate(guest.birthDate)) missingFields.push('birthDate');
   if (!isNonEmpty(guest.birthPlace)) missingFields.push('birthPlace');
   if (!guest.idDocType || !VALID_ID_DOC_TYPES.has(guest.idDocType)) missingFields.push('idDocType');
   if (!isNonEmpty(guest.idDocNumber)) missingFields.push('idDocNumber');
@@ -187,6 +213,10 @@ export function renderPoliceFormPdfBuffer(record: PoliceRecord): Buffer {
     '',
     'Signature du client : ___________________   Visa Reception : ___________'
   );
+
+  if (lines.length > 35) {
+    return buildMultipageAsciiPdfBuffer(paginateLines(lines, 34));
+  }
 
   const textOps = [
     'BT',

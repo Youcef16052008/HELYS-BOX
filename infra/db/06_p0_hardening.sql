@@ -40,6 +40,23 @@ BEGIN
     SELECT RAISE(ABORT, 'BUSINESS_DATE_LOCKED: modification de current_business_date hors Night Audit scelle interdite.');
 END;
 
+CREATE TRIGGER IF NOT EXISTS trg_properties_business_date_guard
+BEFORE UPDATE OF current_business_date ON properties
+WHEN NEW.current_business_date IS NOT OLD.current_business_date
+ AND (SELECT COUNT(*) FROM users) > 0
+ AND NOT (
+     NEW.current_business_date = date(OLD.current_business_date, '+1 day')
+     AND EXISTS (
+         SELECT 1 FROM night_audit_runs
+         WHERE business_date = OLD.current_business_date
+           AND status = 'COMPLETED'
+           AND (property_id IS NULL OR property_id = OLD.id)
+     )
+ )
+BEGIN
+    SELECT RAISE(ABORT, 'BUSINESS_DATE_LOCKED: modification de current_business_date hors Night Audit scelle interdite.');
+END;
+
 -- 4. Traçabilite de toute modification du bareme de droit de timbre dans audit_logs.
 --    L'utilisateur rattache est le premier compte existant (contexte technique trigger, pas session HTTP).
 CREATE TRIGGER IF NOT EXISTS trg_stamp_duty_brackets_audit_insert

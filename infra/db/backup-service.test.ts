@@ -13,7 +13,11 @@ import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { bootstrapCoreV2Database } from './sqlite-bootstrap.ts';
-import { createWalSafeBackup } from './backup-service.ts';
+import {
+  createWalSafeBackup,
+  maybeCreateAutoBackupAfterNightAudit,
+  registerDatabasePath,
+} from './backup-service.ts';
 import { verifyLedgerChain } from '../ledger/ledger-helpers.ts';
 import { verifyInvoiceChain } from '../ledger/invoice-query-service.ts';
 import { verifyNightAuditChain } from '../night-audit/precheck-and-chain.ts';
@@ -173,5 +177,21 @@ test('backup-service CLI : --db/--out, sortie JSON et refus du second ecrasement
     } catch {
       // Windows peut conserver un handle WAL quelques millisecondes.
     }
+  }
+});
+
+test('HB-047: une base :memory: n est pas enregistree comme chemin et le backup auto est neutralise', () => {
+  const db = bootstrapCoreV2Database({ dbPath: ':memory:', businessDate: '2026-06-15' });
+  registerDatabasePath(db, ':memory:');
+  const previous = process.env.HELYS_BACKUP_DIR;
+  process.env.HELYS_BACKUP_DIR = join(LOCAL_TMP_ROOT, 'backups-memory');
+  try {
+    // Avant le correctif, le registre contenait /workspace/:memory: et le
+    // backup auto tentait d'ouvrir ce fichier inexistant (BACKUP_SOURCE_NOT_FOUND).
+    assert.equal(maybeCreateAutoBackupAfterNightAudit(db), null);
+  } finally {
+    if (previous === undefined) delete process.env.HELYS_BACKUP_DIR;
+    else process.env.HELYS_BACKUP_DIR = previous;
+    db.close();
   }
 });

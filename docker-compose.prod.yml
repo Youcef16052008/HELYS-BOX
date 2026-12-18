@@ -1,0 +1,82 @@
+services:
+  helys-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: helys-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HELYS_DB_PATH: /app/data/helys-core-v2.sqlite
+      HELYS_BACKUP_DIR: /app/backups
+      HELYS_TRUST_PROXY: "true"
+      HELYS_COOKIE_SECURE: "true"
+    volumes:
+      - helys_data:/app/data
+      - helys_backups:/app/backups
+    networks:
+      - helys_net
+    expose:
+      - "3000"
+
+  helys-proxy:
+    image: caddy:2-alpine
+    container_name: helys-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      HELYS_DOMAIN: ${HELYS_DOMAIN:-localhost}
+      HELYS_DEPLOY_MODE: ${HELYS_DEPLOY_MODE:-local-box}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile.local:/etc/caddy/Caddyfile.local:ro
+      - ./Caddyfile.vps:/etc/caddy/Caddyfile.vps:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      helys-app:
+        condition: service_healthy
+    networks:
+      - helys_net
+
+  helys-backup:
+    image: node:22-bookworm-slim
+    container_name: helys-backup
+    restart: unless-stopped
+    depends_on:
+      - helys-app
+    environment:
+      HELYS_DB_PATH: /app/data/helys-core-v2.sqlite
+      HELYS_BACKUP_DIR: /app/backups
+      HELYS_BACKUP_PASSPHRASE: ${HELYS_BACKUP_PASSPHRASE:-}
+    volumes:
+      - ./infra:/app/infra:ro
+      - helys_data:/app/data:ro
+      - helys_backups:/app/backups
+    networks:
+      - helys_net
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        echo "0 4 * * * node --no-warnings /app/infra/db/backup-service.ts --db /app/data/helys-core-v2.sqlite --out /app/backups && find /app/backups -name 'helys-backup-*.sqlite*' -mtime +30 -delete" | crontab -
+        while true; do
+          sleep 86400
+          node --no-warnings /app/infra/db/backup-service.ts --db /app/data/helys-core-v2.sqlite --out /app/backups || true
+          find /app/backups -name 'helys-backup-*.sqlite*' -mtime +30 -delete || true
+        done
+
+volumes:
+  helys_data:
+  helys_backups:
+  caddy_data:
+  caddy_config:
+
+networks:
+  helys_net:
+    driver: bridge

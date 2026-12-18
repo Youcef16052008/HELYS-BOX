@@ -1,4 +1,5 @@
 import type { AuthLang } from './authUtils';
+import { AUTH_I18N_AR } from './authI18nAr';
 
 export interface AuthDictionary {
   headline: string;
@@ -68,6 +69,7 @@ export interface AuthDictionary {
 }
 
 export const AUTH_I18N: Record<AuthLang, AuthDictionary> = {
+  ar: AUTH_I18N_AR,
   fr: {
     headline: "L'infrastructure hôtelière conçue pour durer.",
     subline: "Sécurité native, intégrité financière et continuité d'exploitation.",

@@ -247,12 +247,25 @@ function cleanOptionalText(val: unknown, maxLen = 120): string | null | undefine
   return s;
 }
 
+function assertRealIsoDate(s: string, fieldLabel: string): void {
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    throw new Error(`INVALID_DATE: ${fieldLabel} est une date calendrier impossible (${s}).`);
+  }
+}
+
 function cleanOptionalIsoDate(val: unknown, fieldLabel: string): string | null | undefined {
   const s = cleanOptionalText(val, 20);
   if (s === undefined || s === null) return s;
   if (!ISO_DATE_RE.test(s)) {
     throw new Error(`INVALID_DATE: ${fieldLabel} doit respecter le format YYYY-MM-DD.`);
   }
+  assertRealIsoDate(s, fieldLabel);
   return s;
 }
 
@@ -299,6 +312,23 @@ export function updateReservationPoliceGuest(
     goingTo: cleanOptionalText(input.goingTo, 120) ?? (input.goingTo === undefined ? current.guest.goingTo : null),
     phone: cleanOptionalText(input.phone, 40) ?? (input.phone === undefined ? current.guest.phone : null),
   };
+
+  // HB-042: naissance/délivrance dans le futur ou délivrance antérieure à la
+  // naissance rendent la fiche juridique inexploitable.
+  const today = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const todayIso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+  if (nextValues.birthDate && nextValues.birthDate > todayIso) {
+    throw new Error(`INVALID_DATE: date de naissance dans le futur (${nextValues.birthDate}).`);
+  }
+  if (nextValues.idIssueDate && nextValues.idIssueDate > todayIso) {
+    throw new Error(`INVALID_DATE: date de délivrance dans le futur (${nextValues.idIssueDate}).`);
+  }
+  if (nextValues.birthDate && nextValues.idIssueDate && nextValues.idIssueDate < nextValues.birthDate) {
+    throw new Error(
+      `INVALID_DATE_ORDER: la date de délivrance (${nextValues.idIssueDate}) précède la naissance (${nextValues.birthDate}).`
+    );
+  }
 
   withTransaction(db, () => {
     db.prepare(

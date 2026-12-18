@@ -16,7 +16,8 @@ export interface ComparisonWindows {
     readonly key: string;
     readonly label: string;
     readonly current: DateWindow;
-    readonly previous: DateWindow;
+    /** Null when the previous period has no comparable day (short previous month). */
+    readonly previous: DateWindow | null;
   }>;
 }
 
@@ -137,8 +138,19 @@ export interface DashboardSummaryResponse {
 }
 
 function parseIsoUtc(ymd: string): Date {
+  if (typeof ymd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+    throw new Error(`INVALID_DATE: date ISO attendue (AAAA-MM-JJ), recu "${ymd}".`);
+  }
   const [y, m, d] = ymd.split('-').map(Number);
-  return new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (
+    dt.getUTCFullYear() !== y ||
+    dt.getUTCMonth() !== m - 1 ||
+    dt.getUTCDate() !== d
+  ) {
+    throw new Error(`INVALID_DATE: date calendrier impossible ("${ymd}").`);
+  }
+  return dt;
 }
 
 function formatIsoUtc(dt: Date): string {
@@ -169,12 +181,16 @@ function clampDate(year: number, monthIndex0: number, day: number): string {
 
 export function computeOccupancyPct(soldNights: number, availableRoomNightsExclOoo: number): number {
   if (availableRoomNightsExclOoo <= 0 || soldNights <= 0) return 0;
-  const pct = (soldNights / availableRoomNightsExclOoo) * 100;
+  // Une vente supérieure à la capacité est une anomalie de surréservation : on
+  // plafonne l'affichage à 100 % plutôt que d'afficher 105 %.
+  const effectiveSold = Math.min(soldNights, availableRoomNightsExclOoo);
+  const pct = (effectiveSold / availableRoomNightsExclOoo) * 100;
   return Math.round(pct * 10) / 10;
 }
 
 export function computeAdrMinor(accommodationRevenueMinor: number, soldNights: number): number {
-  if (soldNights <= 0 || accommodationRevenueMinor <= 0) return 0;
+  if (soldNights <= 0) return 0;
+  // Un jour à caisse négative (remboursements > encaissements) garde un ADR négatif.
   return Math.round(accommodationRevenueMinor / soldNights);
 }
 
@@ -182,7 +198,8 @@ export function computeRevparMinor(
   accommodationRevenueMinor: number,
   availableRoomNightsExclOoo: number
 ): number {
-  if (availableRoomNightsExclOoo <= 0 || accommodationRevenueMinor <= 0) return 0;
+  if (availableRoomNightsExclOoo <= 0) return 0;
+  // Comme l'ADR, un RevPAR négatif est significatif et ne doit pas être masqué.
   return Math.round(accommodationRevenueMinor / availableRoomNightsExclOoo);
 }
 
@@ -216,7 +233,8 @@ export function buildComparisonWindows(
     const seriesWindows = [];
     for (let offset = 6; offset >= 0; offset -= 1) {
       const curD = shiftIsoDays(businessDate, -offset);
-      const prevD = shiftIsoDays(curD, -7);
+      // Série journée par journée : même base que le résumé (D-1), pas D-7.
+      const prevD = shiftIsoDays(curD, -1);
       seriesWindows.push({
         key: curD,
         label: curD.slice(5),
@@ -265,21 +283,32 @@ export function buildComparisonWindows(
     const n1Start = formatIsoUtc(new Date(Date.UTC(year - 1, month0, 1)));
     const n1End = clampDate(year - 1, month0, day);
 
-    // 4-5 bucket chunks across the month up to businessDate
+    // 4-5 bucket chunks across the month up to businessDate.
+    // Previous-month windows stay strictly inside [prevStart, prevEnd]: a short
+    // previous month (28/30 days) must neither leak into the next month nor
+    // produce overlapping buckets when the current month is longer. When a
+    // bucket has no comparable day left, `previous` is null (never a leak).
     const totalDays = diffDaysInclusive(curStart, businessDate);
     const bucketSize = Math.max(1, Math.ceil(totalDays / 6));
+    const prevTotalDays = diffDaysInclusive(prevStart, prevEnd);
     const seriesWindows = [];
     for (let d = 0; d < totalDays; d += bucketSize) {
       const cS = shiftIsoDays(curStart, d);
       const cE = shiftIsoDays(curStart, Math.min(totalDays - 1, d + bucketSize - 1));
       const span = diffDaysInclusive(cS, cE);
-      const pS = shiftIsoDays(prevStart, Math.min(d, Math.max(0, diffDaysInclusive(prevStart, prevEnd) - 1)));
-      const pE = shiftIsoDays(pS, Math.max(0, span - 1));
+      const pS = shiftIsoDays(prevStart, d);
+      const previous: DateWindow | null =
+        pS > prevEnd
+          ? null
+          : (() => {
+              const pE = shiftIsoDays(prevStart, Math.min(prevTotalDays - 1, d + span - 1));
+              return { start: pS, end: pE, days: diffDaysInclusive(pS, pE) };
+            })();
       seriesWindows.push({
         key: cS,
         label: cS.slice(5),
         current: { start: cS, end: cE, days: span },
-        previous: { start: pS, end: pE, days: diffDaysInclusive(pS, pE) },
+        previous,
       });
     }
 

@@ -13,23 +13,14 @@ import type {
   UserRole,
 } from '../../core/ledger/types.ts';
 import {
-  assertReservationTransition,
-  nowAlgiersIso,
-  syncRoomStateForEvent,
-} from '../../core/operations/fsm.ts';
-import type { ReservationStatus } from '../../core/operations/types.ts';
-import {
-  getCurrentBusinessDate,
   getPropertyFiscalContext,
   hasColumn,
   hasTable,
   insertAuditLog,
   resolveFolioWindowPropertyId,
-  resolveReservationPropertyId,
   withTransaction,
 } from '../inventory/db-tx.ts';
-import { getFolioSummary } from './folio-query-service.ts';
-import { insertManagerNotification, loadSecurityPolicyWithHash } from './ledger-helpers.ts';
+import { loadSecurityPolicyWithHash } from './ledger-helpers.ts';
 
 export { getInvoiceWithPdf, verifyInvoiceChain } from './invoice-query-service.ts';
 
@@ -72,6 +63,11 @@ export function issueInvoice(
     readonly docType?: DocumentType;
     readonly managerPin?: string;
     readonly reasonCode?: string;
+    /**
+     * Obligatoire pour un avoir (CN) : identifiant de la facture (INV) a inverser.
+     * Un avoir ne peut pas etre emis comme une simple copie positive.
+     */
+    readonly originInvoiceId?: number;
   }
 ): { readonly invoice: IssuedInvoiceResult; readonly pdfBuffer: Buffer } {
   const docType: DocumentType = params.docType ?? 'INV';
@@ -112,15 +108,7 @@ export function issueInvoice(
 
     if (!win) throw new Error(`FOLIO_WINDOW_NOT_FOUND: fenetre ${params.folioWindowId} introuvable.`);
 
-    const lines = db
-      .prepare(
-        `SELECT le.business_date AS date, tc.code, tc.label, tc.category, le.quantity, le.amount_minor
-         FROM ledger_entries le
-         JOIN transaction_codes tc ON tc.id = le.transaction_code_id
-         WHERE le.folio_window_id = ?
-         ORDER BY le.id ASC`
-      )
-      .all(win.id) as Array<{
+    let lines: Array<{
       date: string;
       code: string;
       label: string;
@@ -128,18 +116,89 @@ export function issueInvoice(
       quantity: number;
       amount_minor: number;
     }>;
+    let originInvoiceId: number | null = null;
+    let originInvoiceNo: string | null = null;
+    let originSnapshot: InvoiceSnapshotPayload | null = null;
+
+    if (docType === 'CN') {
+      // Un avoir est l'inversion exacte d'une facture d'origine, jamais une copie
+      // positive des lignes du jour (qui augmenterait le CA declare).
+      if (params.originInvoiceId === undefined) {
+        throw new Error('ORIGIN_INVOICE_REQUIRED: un avoir (CN) doit reference la facture d original (originInvoiceId).');
+      }
+      const origin = db
+        .prepare(
+          `SELECT id, invoice_no, doc_type, folio_window_id, snapshot_json
+           FROM invoices WHERE id = ?`
+        )
+        .get(params.originInvoiceId) as
+        | { id: number; invoice_no: string; doc_type: DocumentType; folio_window_id: number; snapshot_json: string }
+        | undefined;
+      if (!origin) {
+        throw new Error(`ORIGIN_INVOICE_NOT_FOUND: facture d original ${params.originInvoiceId} introuvable.`);
+      }
+      if (origin.doc_type !== 'INV') {
+        throw new Error('ORIGIN_INVOICE_INVALID: la facture d original doit etre une facture (INV), pas un avoir.');
+      }
+      if (origin.folio_window_id !== win.id) {
+        throw new Error('ORIGIN_INVOICE_WINDOW_MISMATCH: la facture d original appartient a une autre fenetre folio.');
+      }
+      originInvoiceId = origin.id;
+      originInvoiceNo = origin.invoice_no;
+
+      originSnapshot = JSON.parse(origin.snapshot_json) as InvoiceSnapshotPayload;
+      const categoryByCode = new Map(
+        (db.prepare(`SELECT code, category FROM transaction_codes`).all() as Array<{ code: string; category: TransactionCategory }>)
+          .map((r) => [r.code, r.category])
+      );
+      lines = originSnapshot.lines.map((l) => ({
+        date: l.date,
+        code: l.code,
+        label: l.label,
+        category: categoryByCode.get(l.code) ?? 'CHARGE',
+        quantity: l.quantity,
+        amount_minor: -l.amountMinor,
+      }));
+    } else {
+      lines = db
+        .prepare(
+          `SELECT le.business_date AS date, tc.code, tc.label, tc.category, le.quantity, le.amount_minor
+           FROM ledger_entries le
+           JOIN transaction_codes tc ON tc.id = le.transaction_code_id
+           WHERE le.folio_window_id = ?
+           ORDER BY le.id ASC`
+        )
+        .all(win.id) as Array<{
+        date: string;
+        code: string;
+        label: string;
+        category: TransactionCategory;
+        quantity: number;
+        amount_minor: number;
+      }>;
+    }
 
     if (lines.length === 0) {
       throw new Error('INVOICE_EMPTY_WINDOW: aucune ligne comptable sur cette fenetre folio.');
     }
 
-    const totalChargesMinor = computeBalanceMinor(
-      lines.filter((l) => l.amount_minor > 0).map((l) => l.amount_minor)
+    // HB-018 : une correction négative de prestation (CHARGE/ADJUSTMENT/TAX)
+    // réduit le totale des charges, elle ne doit pas être comptée comme un paiement.
+    const chargeLike = (l: (typeof lines)[number]) =>
+      l.category === 'CHARGE' || l.category === 'ADJUSTMENT' || l.category === 'TAX';
+    let totalChargesMinor = computeBalanceMinor(lines.filter(chargeLike).map((l) => l.amount_minor));
+    let totalPaymentsMinor = computeBalanceMinor(
+      lines.filter((l) => !chargeLike(l)).map((l) => l.amount_minor)
     );
-    const totalPaymentsMinor = computeBalanceMinor(
-      lines.filter((l) => l.amount_minor < 0).map((l) => l.amount_minor)
-    );
-    const balanceMinor = totalChargesMinor + totalPaymentsMinor;
+    let balanceMinor = totalChargesMinor + totalPaymentsMinor;
+
+    if (docType === 'CN' && originSnapshot) {
+      // L avoir est signé négativement : totalCharges/totalPayments deviennent
+      // l'exact négatif de la facture d original (CA déclaré diminué, pas augmenté).
+      totalChargesMinor = -originSnapshot.totalChargesMinor;
+      totalPaymentsMinor = -originSnapshot.totalPaymentsMinor;
+      balanceMinor = -originSnapshot.balanceMinor;
+    }
 
     const invoiceNo = allocateNextDocNo(db, propertyId, docType, fiscalCtx.businessDate);
     const fiscalSummary = computeInvoiceFiscalSummary(
@@ -168,6 +227,7 @@ export function issueInvoice(
       totalChargesMinor,
       totalPaymentsMinor,
       balanceMinor,
+      ...(originInvoiceId !== null ? { originInvoiceId, originInvoiceNo: originInvoiceNo! } : {}),
       fiscal: fiscalSummary,
     };
 

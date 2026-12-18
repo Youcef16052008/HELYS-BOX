@@ -107,6 +107,7 @@ export interface WalkInInput {
   readonly ratePlanId: number;
   readonly fixedRateMinor?: number | null;
   readonly paymentMethod?: PaymentMethod;
+  readonly paymentReference?: string;
   readonly actorUserId: number;
   readonly now?: Date;
 }

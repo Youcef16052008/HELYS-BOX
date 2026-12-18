@@ -10,7 +10,7 @@ import {
   resolveReservationPropertyId,
   withTransaction,
 } from '../inventory/db-tx.ts';
-import { getFolioSummary } from './folio-service.ts';
+import { getFolioSummary, reversePostedNights } from './folio-service.ts';
 import { insertManagerNotification, loadSecurityPolicyWithHash } from './ledger-helpers.ts';
 
 function getCompanyOutstandingArMinor(
@@ -62,9 +62,27 @@ export function checkOutReservation(
     assertReservationTransition(res.status, 'CHECKED_OUT');
     if (res.room_id === null) throw new Error('CHECK_OUT_NO_ROOM: chambre manquante.');
 
-    const summary = getFolioSummary(db, res.id);
+    const isEarlyCheckout = businessDate < res.departure_date;
+    let summary = getFolioSummary(db, res.id);
     const { managerPinHash } = loadSecurityPolicyWithHash(db, propertyId);
     const pinVerified = verifyManagerPin(params.managerPin, managerPinHash);
+
+    // Contre-passation des nuits futures deja publiees (check-out anticipe).
+    // Sans cela, les nuits annulees en inventaire resteraient facturees au client
+    // et comptabilisees dans le CA.
+    const reversedEntryIds: number[] = [];
+    let reversedNightsMinor = 0;
+    if (isEarlyCheckout) {
+      const reversal = reversePostedNights(db, res.id, {
+        fromDateExclusive: businessDate,
+        actorUserId: params.actorUserId,
+        actorRole: params.actorRole ?? 'MANAGER',
+        reasonCode: 'EARLY_CHECKOUT_REVERSAL',
+      });
+      reversedEntryIds.push(...reversal.reversedEntryIds);
+      reversedNightsMinor = reversal.reversedMinor;
+      if (reversal.reversedEntryIds.length > 0) summary = getFolioSummary(db, res.id);
+    }
 
     let openFolioGranted = false;
     const win1 = summary.windows.find((w) => w.windowNo === 1);
@@ -191,7 +209,9 @@ export function checkOutReservation(
         folioId: summary.folioId,
         totalBalanceMinor: summary.totalBalanceMinor,
         isOpenFolio: openFolioGranted,
-        isEarlyCheckOut: businessDate < res.departure_date,
+        isEarlyCheckOut: isEarlyCheckout,
+        reversedNightsMinor,
+        reversedEntryIds,
         reason: params.reason ?? null,
       },
     });

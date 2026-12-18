@@ -90,6 +90,11 @@ export function integerToFrenchWords(n: number): string {
     throw new Error(`INVALID_INTEGER_FOR_WORDS: valeur entière positive attendue (${n}).`);
   }
   if (n === 0) return 'zéro';
+  if (n >= 1_000_000_000_000) {
+    throw new Error(
+      'AMOUNT_OUT_OF_SUPPORTED_RANGE: montant maximal 999 999 999 999 (les trillions ne sont pas supportés).'
+    );
+  }
 
   const parts: string[] = [];
 

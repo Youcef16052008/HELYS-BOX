@@ -78,6 +78,8 @@ export interface ChromeDictionary {
     readonly themeDark: string;
     readonly themeLight: string;
     readonly themeSystem: string;
+    readonly paletteHeading: string;
+    readonly paletteDesc: string;
     readonly localeHeading: string;
     readonly localeDesc: string;
     readonly textSizeHeading: string;
@@ -177,6 +179,8 @@ export const CHROME_I18N: Record<LocaleId, ChromeDictionary> = {
       themeDark: 'Sombre',
       themeLight: 'Clair',
       themeSystem: 'Système',
+      paletteHeading: 'Palette de marque',
+      paletteDesc: 'Personnalise les surfaces et accents sans altérer les couleurs de statuts comptoir.',
       localeHeading: 'Langue & Direction',
       localeDesc: "Bascule instantanément l'interface en Français, Arabe (RTL) ou Anglais.",
       textSizeHeading: 'Taille du texte',
@@ -300,6 +304,8 @@ export const CHROME_I18N: Record<LocaleId, ChromeDictionary> = {
       themeDark: 'Dark',
       themeLight: 'Light',
       themeSystem: 'System',
+      paletteHeading: 'Brand Palette',
+      paletteDesc: 'Customizes surfaces and brand accents while locking operational status colors.',
       localeHeading: 'Language & Direction',
       localeDesc: 'Instant switch across French, Arabic (full RTL), and English.',
       textSizeHeading: 'Text Size',

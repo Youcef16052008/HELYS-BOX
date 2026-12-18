@@ -52,6 +52,7 @@ export function FolioActionForms({
   const [payWindow, setPayWindow] = useState<1 | 2>(1);
   const [payRef, setPayRef] = useState('');
   const [applyStampDuty, setApplyStampDuty] = useState(true);
+  const [isRefund, setIsRefund] = useState(false);
 
   const selectedCharge = chargeCodes.find((c) => c.id === chargeCodeId);
   const effectiveTaxBps = taxRegime === 'IFU' ? 0 : (selectedCharge?.defaultTaxBps ?? 0);
@@ -74,9 +75,13 @@ export function FolioActionForms({
 
   const selectedPayCode = paymentCodes.find((p) => p.id === payCodeId)?.code ?? '';
   const isCash = selectedPayCode === 'CASH';
-  const requiresReference = selectedPayCode === 'BANK_TRANSFER' || selectedPayCode === 'CHEQUE' || selectedPayCode === 'CHECK';
+  const requiresReference =
+    isRefund ||
+    selectedPayCode === 'BANK_TRANSFER' ||
+    selectedPayCode === 'CHEQUE' ||
+    selectedPayCode === 'CHECK';
   const parsedPayMinor = Math.max(0, Math.round((Number(payDzd) || 0) * 100));
-  const previewStampMinor = isCash && applyStampDuty ? previewCashStampDutyMinor(parsedPayMinor) : 0;
+  const previewStampMinor = isCash && !isRefund && applyStampDuty ? previewCashStampDutyMinor(parsedPayMinor) : 0;
 
   async function handlePostCharge(e: React.FormEvent) {
     e.preventDefault();
@@ -101,7 +106,7 @@ export function FolioActionForms({
       onManagerPinChange('');
       onNotify(
         'ok',
-        `Prestation postée (${formatDzd(res.totalTtcMinor, currencyCode)} TTC · HT ${formatDzd(res.amountMinor, currencyCode)}).`
+        `Prestation postÃ©e (${formatDzd(res.totalTtcMinor, currencyCode)} TTC Â· HT ${formatDzd(res.amountMinor, currencyCode)}).`
       );
       onPosted(false);
     } catch (err) {
@@ -125,23 +130,29 @@ export function FolioActionForms({
         headers,
         body: JSON.stringify({
           transactionCodeId: payCodeId,
-          entryType: payType,
+          entryType: isRefund ? 'PAYMENT' : payType,
+          isRefund,
           amountMinor: Math.round(Number(payDzd) * 100),
           windowNo: payWindow,
           isCashMovement: isCash,
-          applyStampDuty: isCash && applyStampDuty,
+          applyStampDuty: isCash && !isRefund && applyStampDuty,
           reference: payRef.trim() || null,
         }),
       });
       setPayRef('');
-      const label = payType === 'DEPOSIT' ? 'Acompte' : 'Paiement';
-      if (res.stampDutyMinor && res.stampDutyMinor > 0 && res.totalCashCollectedMinor) {
-        onNotify(
-          'ok',
-          `${label} encaissé · Folio crédité : ${formatDzd(res.principalMinor ?? parsedPayMinor, currencyCode)} · Timbre : ${formatDzd(res.stampDutyMinor, currencyCode)} · Total reçu caisse : ${formatDzd(res.totalCashCollectedMinor, currencyCode)}.`
-        );
+      if (isRefund) {
+        onManagerPinChange('');
+        onNotify('ok', `Remboursement effectuÃ© (${formatDzd(res.principalMinor ?? parsedPayMinor, currencyCode)}).`);
       } else {
-        onNotify('ok', `${label} encaissé (${formatDzd(res.principalMinor ?? parsedPayMinor, currencyCode)}).`);
+        const label = payType === 'DEPOSIT' ? 'Acompte' : 'Paiement';
+        if (res.stampDutyMinor && res.stampDutyMinor > 0 && res.totalCashCollectedMinor) {
+          onNotify(
+            'ok',
+            `${label} encaissÃ© Â· Folio crÃ©ditÃ© : ${formatDzd(res.principalMinor ?? parsedPayMinor, currencyCode)} Â· Timbre : ${formatDzd(res.stampDutyMinor, currencyCode)} Â· Total reÃ§u caisse : ${formatDzd(res.totalCashCollectedMinor, currencyCode)}.`
+          );
+        } else {
+          onNotify('ok', `${label} encaissÃ© (${formatDzd(res.principalMinor ?? parsedPayMinor, currencyCode)}).`);
+        }
       }
       onPosted(true);
     } catch (err) {
@@ -151,18 +162,18 @@ export function FolioActionForms({
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <form onSubmit={handlePostCharge} className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
+      <form onSubmit={handlePostCharge} className="p-4 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-semibold text-slate-900">Poster une prestation</h3>
+          <h3 className="font-display text-sm font-semibold text-[var(--hc-text-1)]">Poster une prestation</h3>
           <div className="flex items-center gap-1.5">
-            <div className="inline-flex rounded-md border border-slate-300 bg-slate-100 p-0.5 text-[11px] font-semibold">
+            <div className="inline-flex rounded-md border border-[var(--hc-border-strong)] bg-slate-100 p-0.5 text-[11px] font-semibold">
               {(['TTC', 'HT'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
                   onClick={() => setPriceMode(mode)}
                   className={`px-2 py-0.5 rounded transition-colors ${
-                    priceMode === mode ? 'bg-teal-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                    priceMode === mode ? 'bg-teal-700 text-white' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
                   }`}
                 >
                   {mode}
@@ -179,17 +190,17 @@ export function FolioActionForms({
         <select
           value={chargeCodeId}
           onChange={(e) => setChargeCodeId(Number(e.target.value))}
-          className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm bg-[var(--hc-bg-surface)]"
         >
           {chargeCodes.map((tc) => (
             <option key={tc.id} value={tc.id}>
-              {tc.code} · {tc.label} ({taxRegime === 'IFU' ? 'IFU 0%' : `${tc.defaultTaxBps / 100}% TVA`})
+              {tc.code} Â· {tc.label} ({taxRegime === 'IFU' ? 'IFU 0%' : `${tc.defaultTaxBps / 100}% TVA`})
             </option>
           ))}
         </select>
         <div className="grid grid-cols-2 gap-2.5">
           <div className="min-w-0">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+            <label className="block text-[11px] font-medium text-[var(--hc-text-2)] mb-1">
               Montant {priceMode} ({currencyCode})
             </label>
             <input
@@ -199,11 +210,11 @@ export function FolioActionForms({
               value={chargeDzd}
               onChange={(e) => setChargeDzd(e.target.value)}
               placeholder="2500"
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm font-mono-num"
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num"
             />
           </div>
           <div className="min-w-0">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Remise (%) · PIN si &gt; 0</label>
+            <label className="block text-[11px] font-medium text-[var(--hc-text-2)] mb-1">Remise (%) Â· PIN si &gt; 0</label>
             <input
               type="number"
               min={0}
@@ -211,39 +222,39 @@ export function FolioActionForms({
               value={chargeDiscount}
               onChange={(e) => setChargeDiscount(e.target.value)}
               placeholder="0"
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm font-mono-num"
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num"
             />
           </div>
         </div>
-        <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 font-mono-num flex flex-wrap items-center justify-between gap-2">
+        <div className="px-2.5 py-1.5 rounded-lg bg-[var(--hc-bg-canvas)] border border-[var(--hc-border)] text-[11px] text-[var(--hc-text-2)] font-mono-num flex flex-wrap items-center justify-between gap-2">
           <span>HT : {formatDzd(chargePreview.htMinor, currencyCode)}</span>
           <span>
             {taxRegime === 'IFU' ? 'IFU 0%' : `TVA ${effectiveTaxBps / 100}%`} :{' '}
             {formatDzd(chargePreview.taxMinor, currencyCode)}
           </span>
-          <span className="font-semibold text-slate-900">
+          <span className="font-semibold text-[var(--hc-text-1)]">
             TTC : {formatDzd(chargePreview.ttcMinor, currencyCode)}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <div className="min-w-0">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">PIN Gérant (remise/VOID)</label>
+            <label className="block text-[11px] font-medium text-[var(--hc-text-2)] mb-1">PIN GÃ©rant (remise/VOID)</label>
             <input
               type="password"
               value={managerPin}
               onChange={(e) => onManagerPinChange(e.target.value)}
               placeholder="Optionnel"
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs min-w-0"
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-xs min-w-0"
             />
           </div>
           <div className="min-w-0">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">Motif (VOID / Avoir)</label>
+            <label className="block text-[11px] font-medium text-[var(--hc-text-2)] mb-1">Motif (VOID / Avoir)</label>
             <input
               type="text"
               value={voidReason}
               onChange={(e) => onVoidReasonChange(e.target.value)}
               placeholder="Erreur de saisie"
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs min-w-0"
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-xs min-w-0"
             />
           </div>
         </div>
@@ -255,16 +266,40 @@ export function FolioActionForms({
         </button>
       </form>
 
-      <form onSubmit={handlePostPayment} className="p-4 bg-white border border-slate-200 rounded-xl space-y-3">
-        <h3 className="font-display text-sm font-semibold text-slate-900">Encaisser paiement / acompte</h3>
+      <form onSubmit={handlePostPayment} className="p-4 bg-[var(--hc-bg-surface)] border border-[var(--hc-border)] rounded-xl space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-sm font-semibold text-[var(--hc-text-1)]">
+            {isRefund ? 'Remboursement client' : 'Encaisser paiement / acompte'}
+          </h3>
+          <div className="inline-flex rounded-md border border-[var(--hc-border-strong)] bg-slate-100 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setIsRefund(false)}
+              className={`px-2 py-0.5 rounded ${
+                !isRefund ? 'bg-teal-700 text-white' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
+              }`}
+            >
+              Encaissement
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsRefund(true)}
+              className={`px-2 py-0.5 rounded ${
+                isRefund ? 'bg-rose-700 text-white' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
+              }`}
+            >
+              Remboursement
+            </button>
+          </div>
+        </div>
         <select
           value={payCodeId}
           onChange={(e) => setPayCodeId(Number(e.target.value))}
-          className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm bg-white"
+          className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm bg-[var(--hc-bg-surface)]"
         >
           {paymentCodes.map((tc) => (
             <option key={tc.id} value={tc.id}>
-              {tc.code} · {tc.label}
+              {tc.code} Â· {tc.label}
             </option>
           ))}
         </select>
@@ -272,24 +307,24 @@ export function FolioActionForms({
           <select
             value={payType}
             onChange={(e) => setPayType(e.target.value as 'PAYMENT' | 'DEPOSIT')}
-            className="h-9 px-2 rounded-lg border border-slate-300 text-sm bg-white min-w-0"
+            className="h-9 px-2 rounded-lg border border-[var(--hc-border-strong)] text-sm bg-[var(--hc-bg-surface)] min-w-0"
           >
             <option value="PAYMENT">Paiement</option>
-            <option value="DEPOSIT">Acompte (lève No-Post)</option>
+            <option value="DEPOSIT">Acompte (lÃ¨ve No-Post)</option>
           </select>
           <select
             value={payWindow}
             onChange={(e) => setPayWindow(Number(e.target.value) as 1 | 2)}
-            className="h-9 px-2 rounded-lg border border-slate-300 text-sm bg-white min-w-0"
+            className="h-9 px-2 rounded-lg border border-[var(--hc-border-strong)] text-sm bg-[var(--hc-bg-surface)] min-w-0"
           >
-            <option value={1}>Fenêtre 1 · Client</option>
-            {hasWindow2 && <option value={2}>Fenêtre 2 · Société (Direct Bill)</option>}
+            <option value={1}>FenÃªtre 1 Â· Client</option>
+            {hasWindow2 && <option value={2}>FenÃªtre 2 Â· SociÃ©tÃ© (Direct Bill)</option>}
           </select>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <div className="min-w-0">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              Montant affecté au folio ({currencyCode})
+            <label className="block text-[11px] font-medium text-[var(--hc-text-2)] mb-1">
+              Montant affectÃ© au folio ({currencyCode})
             </label>
             <input
               type="number"
@@ -298,12 +333,12 @@ export function FolioActionForms({
               value={payDzd}
               onChange={(e) => setPayDzd(e.target.value)}
               placeholder="5000"
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm font-mono-num"
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-sm font-mono-num"
             />
           </div>
           <div className="min-w-0">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              {requiresReference ? 'N° Chèque / Virement *' : 'Référence'}
+            <label className="block text-[11px] font-medium text-[var(--hc-text-2)] mb-1">
+              {requiresReference ? 'NÂ° ChÃ¨que / Virement *' : 'RÃ©fÃ©rence'}
             </label>
             <input
               type="text"
@@ -311,33 +346,38 @@ export function FolioActionForms({
               value={payRef}
               onChange={(e) => setPayRef(e.target.value)}
               placeholder={requiresReference ? 'Obligatoire' : 'Optionnel'}
-              className="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-xs min-w-0"
+              className="w-full h-9 px-2.5 rounded-lg border border-[var(--hc-border-strong)] text-xs min-w-0"
             />
           </div>
         </div>
-        {isCash && (
+        {isRefund && (
+          <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+            Remboursement : motif obligatoire et X-Manager-PIN requis en RÃ©ception (plafond journalier appliquÃ©).
+          </p>
+        )}
+        {isCash && !isRefund && (
           <>
-            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-[var(--hc-text-2)] cursor-pointer">
               <input
                 type="checkbox"
                 checked={applyStampDuty}
                 onChange={(e) => setApplyStampDuty(e.target.checked)}
-                className="rounded border-slate-300"
+                className="rounded border-[var(--hc-border-strong)]"
               />
-              <span>Appliquer le droit de timbre espèces (LF 2025/2026)</span>
+              <span>Appliquer le droit de timbre espÃ¨ces (LF 2025/2026)</span>
             </label>
             {applyStampDuty && parsedPayMinor > 0 && (
               <div className="px-2.5 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900 font-mono-num space-y-0.5">
                 <div className="flex justify-between">
-                  <span>Folio crédité (solde) :</span>
+                  <span>Folio crÃ©ditÃ© (solde) :</span>
                   <span>{formatDzd(parsedPayMinor, currencyCode)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Droit de timbre espèces :</span>
+                  <span>Droit de timbre espÃ¨ces :</span>
                   <span>+{formatDzd(previewStampMinor, currencyCode)}</span>
                 </div>
                 <div className="flex justify-between font-semibold border-t border-emerald-200 pt-1">
-                  <span>Total espèces à encaisser en caisse :</span>
+                  <span>Total espÃ¨ces Ã  encaisser en caisse :</span>
                   <span>{formatDzd(parsedPayMinor + previewStampMinor, currencyCode)}</span>
                 </div>
               </div>
@@ -346,9 +386,13 @@ export function FolioActionForms({
         )}
         <button
           type="submit"
-          className="w-full h-9 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-medium"
+          className={`w-full h-9 rounded-lg text-white text-xs font-medium ${
+            isRefund ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'
+          }`}
         >
-          Encaisser{isCash && applyStampDuty && parsedPayMinor > 0 ? ` (${formatDzd(parsedPayMinor + previewStampMinor, currencyCode)})` : ''}
+          {isRefund
+            ? `Rembourser (${formatDzd(parsedPayMinor, currencyCode)})`
+            : `Encaisser${isCash && applyStampDuty && parsedPayMinor > 0 ? ` (${formatDzd(parsedPayMinor + previewStampMinor, currencyCode)})` : ''}`}
         </button>
       </form>
     </div>

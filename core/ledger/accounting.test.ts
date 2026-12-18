@@ -182,3 +182,74 @@ test('renderInvoicePdfBuffer outputs a valid PDF 1.4 document containing invoice
   assert.ok(text.includes('Arretee la presente facture a la somme de : Douze mille dinars'));
   assert.ok(text.trimEnd().endsWith('%%EOF'));
 });
+
+
+test('LOG-01: le calcul de taxe est symétrique pour les montants négatifs', () => {
+  assert.equal(computeTaxMinor(-250, 900), -23); // +250 -> 23, -250 -> -23 (plus de résidu)
+  assert.equal(computeTaxMinor(-1, 900), 0);
+  assert.equal(Object.is(computeTaxMinor(-1, 900), -0), false);
+  assert.equal(computeTaxMinor(250, 900), 23);
+});
+
+test('LOG-03: la porte réception refuse les valeurs invalides et ne saute pas la caisse', () => {
+  const policy = {
+    hasManagerPin: true,
+    receptionMaxDiscountPct: 5,
+    receptionMaxCashoutMinor: 200_000,
+    receptionDailyCashoutLimitMinor: 500_000,
+    blindCashierClosing: true,
+  };
+  const gate = (p: Record<string, unknown>) =>
+    evaluateReceptionSecurityGate({ role: 'RECEPTION', policy, managerPinVerified: false, ...p });
+
+  assert.throws(() => gate({ discountPct: Number.NaN }), /INVALID_DISCOUNT_PCT/);
+  assert.throws(() => gate({ discountPct: -1 }), /INVALID_DISCOUNT_PCT/);
+  assert.throws(() => gate({ discountPct: 101 }), /INVALID_DISCOUNT_PCT/);
+  assert.throws(() => gate({ cashoutMinor: -1 }), /INVALID_CASHOUT_MINOR/);
+  assert.throws(() => gate({ cashoutMinor: 100_000 }), /INVALID_TODAY_CASHOUT_MINOR/);
+  assert.throws(() => gate({ cashoutMinor: Number.NaN }), /INVALID_CASHOUT_MINOR/);
+  assert.throws(
+    () => evaluateReceptionSecurityGate({ role: 'HOUSEKEEPING', policy, discountPct: 1, managerPinVerified: false }),
+    /FORBIDDEN_RECEPTION_GATE/
+  );
+
+  // Remise ET sortie de caisse dépassent : un PIN ne doit valider que les deux ensemble.
+  const combined = evaluateReceptionSecurityGate({
+    role: 'RECEPTION',
+    policy,
+    discountPct: 15,
+    cashoutMinor: 150_000,
+    todayCashoutMinor: 400_000,
+    managerPinVerified: true,
+  });
+  assert.equal(combined.requiresOverrideNotification, true);
+  assert.match(combined.overrideReason ?? '', /Remise/);
+  assert.match(combined.overrideReason ?? '', /Sortie caisse/);
+
+  assert.throws(
+    () =>
+      evaluateReceptionSecurityGate({
+        role: 'RECEPTION',
+        policy,
+        discountPct: 15,
+        cashoutMinor: 150_000,
+        todayCashoutMinor: 400_000,
+        managerPinVerified: false,
+      }),
+    /MANAGER_PIN_REQUIRED/
+  );
+
+  // Une remise dans les limites ne doit pas masquer une sortie de caisse excessive.
+  assert.throws(
+    () =>
+      evaluateReceptionSecurityGate({
+        role: 'RECEPTION',
+        policy,
+        discountPct: 2,
+        cashoutMinor: 150_000,
+        todayCashoutMinor: 400_000,
+        managerPinVerified: false,
+      }),
+    /MANAGER_PIN_REQUIRED/
+  );
+});

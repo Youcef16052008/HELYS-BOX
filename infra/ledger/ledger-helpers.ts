@@ -168,6 +168,28 @@ export function verifyLedgerChain(db: DatabaseSync, propertyId = 1): LedgerChain
     parent_entry_id: number | null;
   }>;
 
+  const unchainedRow = (
+    hasProp
+      ? db
+          .prepare(`SELECT COUNT(*) AS cnt FROM ledger_entries WHERE property_id = ? AND chain_seq IS NULL`)
+          .get(propertyId)
+      : db.prepare(`SELECT COUNT(*) AS cnt FROM ledger_entries WHERE chain_seq IS NULL`).get()
+  ) as { cnt: number };
+  const unchainedCount = Number(unchainedRow.cnt);
+  if (unchainedCount > 0) {
+    // HB-021: exclure silencieusement les écritures non chaînées produisait
+    // valid:true avec checkedCount:0. Une base incomplète ne doit jamais être certifiée.
+    return {
+      valid: false,
+      checkedCount: 0,
+      lastSeq: 0,
+      lastHash: null,
+      brokenAtSeq: null,
+      unchainedCount,
+      error: `${unchainedCount} entrée(s) de ledger non chaînée(s) : la chaîne ne peut pas être certifiée.`,
+    };
+  }
+
   let expectedSeq = 1;
   let expectedPrev: string | null = null;
 
@@ -179,6 +201,7 @@ export function verifyLedgerChain(db: DatabaseSync, propertyId = 1): LedgerChain
         lastSeq: expectedSeq - 1,
         lastHash: expectedPrev,
         brokenAtSeq: row.chain_seq,
+        unchainedCount: 0,
         error: `Rupture de sequence ou de chainage au rang ${row.chain_seq}.`,
       };
     }
@@ -206,6 +229,7 @@ export function verifyLedgerChain(db: DatabaseSync, propertyId = 1): LedgerChain
         lastSeq: expectedSeq - 1,
         lastHash: expectedPrev,
         brokenAtSeq: row.chain_seq,
+        unchainedCount: 0,
         error: `Empreinte SHA-256 invalide au rang ${row.chain_seq}.`,
       };
     }
@@ -220,6 +244,7 @@ export function verifyLedgerChain(db: DatabaseSync, propertyId = 1): LedgerChain
     lastSeq: rows.length,
     lastHash: expectedPrev,
     brokenAtSeq: null,
+    unchainedCount: 0,
     error: null,
   };
 }

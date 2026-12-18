@@ -82,7 +82,10 @@ export function postAdjustmentOrVoid(
       propertyId,
       businessDate,
       folioWindowId: parent.folio_window_id,
-      transactionCodeId: input.transactionCodeId,
+      // Un VOID doit conserver le code de l'ecriture originale : changer de code
+      // desequilibre HT/TVA/CA et rend la reconciliation impossible.
+      transactionCodeId:
+        input.entryType === 'VOID' ? parent.transaction_code_id : input.transactionCodeId,
       cashierSessionId: parent.cashier_session_id,
       agentUserId: input.actorUserId,
       counterpartyProfileId: parent.counterparty_profile_id,
@@ -98,7 +101,7 @@ export function postAdjustmentOrVoid(
     if (input.entryType === 'VOID') {
       const children = db
         .prepare(
-          `SELECT c.id, c.folio_window_id, c.counterparty_profile_id, c.cashier_session_id, c.amount_minor
+          `SELECT c.id, c.folio_window_id, c.counterparty_profile_id, c.cashier_session_id, c.amount_minor, c.transaction_code_id
            FROM ledger_entries c
            WHERE c.parent_entry_id = ?
              AND c.id != ?
@@ -110,12 +113,13 @@ export function postAdjustmentOrVoid(
            ORDER BY c.id ASC`
         )
         .all(parent.id, parent.id) as Array<{
-        id: number;
-        folio_window_id: number;
-        counterparty_profile_id: number;
-        cashier_session_id: number | null;
-        amount_minor: number;
-      }>;
+          id: number;
+          folio_window_id: number;
+          counterparty_profile_id: number;
+          cashier_session_id: number | null;
+          amount_minor: number;
+          transaction_code_id: number;
+        }>;
 
       for (const child of children) {
         if (child.amount_minor === 0) continue;
@@ -123,7 +127,7 @@ export function postAdjustmentOrVoid(
           propertyId,
           businessDate,
           folioWindowId: child.folio_window_id,
-          transactionCodeId: input.transactionCodeId,
+          transactionCodeId: child.transaction_code_id,
           cashierSessionId: child.cashier_session_id,
           agentUserId: input.actorUserId,
           counterpartyProfileId: child.counterparty_profile_id,
@@ -152,15 +156,17 @@ export function postAdjustmentOrVoid(
           upperCode === 'TRANSFER';
         if (!isNonCash) {
           const csRow = db
-            .prepare(`SELECT status FROM cashier_sessions WHERE id = ?`)
-            .get(parent.cashier_session_id) as { status: string } | undefined;
-          if (csRow?.status === 'OPEN') {
-            // parent.amount_minor is negative for receipts (e.g. -202_000) and positive for refunds -> adding parent.amount_minor reverses drawer effect
-            db.prepare(
-              `UPDATE cashier_sessions SET expected_drop_minor = expected_drop_minor + ? WHERE id = ?`
-            ).run(parent.amount_minor, parent.cashier_session_id);
-            cashierDrawerAdjusted = true;
-          }
+                    .prepare(`SELECT status FROM cashier_sessions WHERE id = ?`)
+                    .get(parent.cashier_session_id) as { status: string } | undefined;
+                if (csRow) {
+                  // Le drop attendu doit suivre le grand livre même après clôture : une
+                  // annulation/ajustement sur une caisse déjà fermée ne doit pas laisser
+                  // expected_drop_minor désynchronisé (réconciliation nightly impossible).
+                  db.prepare(
+                    `UPDATE cashier_sessions SET expected_drop_minor = expected_drop_minor + ? WHERE id = ?`
+                  ).run(parent.amount_minor, parent.cashier_session_id);
+                  cashierDrawerAdjusted = true;
+                }
         }
       }
     }

@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
+
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 function getColumns(db: DatabaseSync, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -328,7 +331,7 @@ export function ensureAlgerianFiscalTransactionCodes(db: DatabaseSync): void {
 }
 
 export function applySpecV11Migration(db: DatabaseSync): void {
-  const m4 = readFileSync(resolve(process.cwd(), 'infra/db/04_spec_v1_1_fiscal_and_isolation.sql'), 'utf8');
+  const m4 = readFileSync(resolve(PROJECT_ROOT, 'infra/db/04_spec_v1_1_fiscal_and_isolation.sql'), 'utf8');
   db.exec(m4);
 
   const propCols = getColumns(db, 'properties');

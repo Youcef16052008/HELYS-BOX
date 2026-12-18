@@ -133,7 +133,7 @@ test('Tranche 1 Spec v1.1: DZ fiscality (REEL vs IFU, R4 payment_reference, stam
     const cn1 = await fetch(`${baseUrl}/invoices`, {
       method: 'POST',
       headers: mgrHeaders,
-      body: JSON.stringify({ folioWindowId: win1Id, docType: 'CN' }),
+      body: JSON.stringify({ folioWindowId: win1Id, docType: 'CN', originInvoiceId: inv1Json.id }),
     });
     assert.equal(cn1.status, 201);
     const cn1Json = (await cn1.json()) as { invoiceNo: string; prevHash: string; docHash: string };

@@ -259,11 +259,15 @@ export function queryBalancesAndBreakdowns(
     CASH: 0,
     CARD: 0,
     BANK_TRANSFER: 0,
-    DIRECT_BILL: directBillMinor,
+    DIRECT_BILL: 0,
   };
 
+  // The chart must represent PERIODS COLLECTIONS only. Direct Bill / folio
+  // receivables (outstanding balances) are reported separately in
+  // `directBillMinor` and must never be mixed into a payment method.
   for (const pr of payRows) {
-    const amt = Math.max(0, pr.amount_minor);
+    // Keep the sign: a refund/credit entry reduces its method (never clamped).
+    const amt = pr.amount_minor;
     if (pr.code === 'CASH') methodTotals.CASH += amt;
     else if (pr.code === 'CARD') methodTotals.CARD += amt;
     else if (
@@ -273,9 +277,13 @@ export function queryBalancesAndBreakdowns(
       pr.code === 'CHECK'
     ) {
       methodTotals.BANK_TRANSFER += amt;
-    } else methodTotals.DIRECT_BILL += amt;
+    } else {
+      // DIRECT_BILL or any other receipt code: still a real collection.
+      methodTotals.DIRECT_BILL += amt;
+    }
   }
 
+  // Sum of the slices == total collected in the period (no receivables injected).
   const totalPayVol =
     methodTotals.CASH +
     methodTotals.CARD +
