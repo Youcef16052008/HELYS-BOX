@@ -17,6 +17,7 @@ services:
     volumes:
       - helys_data:/app/data
       - helys_backups:/app/backups
+      - ./ocr-tessdata:/app/ocr-tessdata:ro
     networks:
       - helys_net
     expose:

@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, FileText, Save,
 import { apiDownloadFile, apiRequest } from './api';
 import { MrzScanButton } from './MrzScanButton';
 import type { MrzPrefillFields } from './MrzScanButton';
+import { PoliceOccupantsSection } from './PoliceOccupantsSection';
 
 type PoliceIdDocType = 'CNI' | 'PASSPORT' | 'PERMIS';
 
@@ -543,6 +544,13 @@ export function PoliceFormModal({
                   />
                 </div>
               </div>
+
+              <PoliceOccupantsSection
+                reservationId={record.reservationId}
+                adults={record.adults}
+                canWrite={canWrite}
+                onNotify={onNotify}
+              />
             </div>
 
             <footer className="px-5 py-3.5 border-t border-[var(--hc-border)] bg-[var(--hc-bg-canvas)] flex flex-wrap items-center justify-between gap-2">

@@ -76,6 +76,8 @@ function mapLedgerErrorStatus(message: string): number {
   if (
     message.includes('UNIQUE constraint') ||
     message.includes('ALREADY_') ||
+    message.includes('MEAL_ALREADY_INCLUDED') ||
+    message.includes('DUPLICATE_PAYMENT_REFERENCE') ||
     message.includes('FOLIO_SETTLED') ||
     message.includes('NO_POST_FLAG') ||
     message.includes('CASHIER_SESSION_REQUIRED') ||
@@ -217,6 +219,7 @@ export function createLedgerRouter(db: DatabaseSync, options: LedgerRouterOption
             reference: req.body?.reference ?? null,
             supplement: req.body?.supplement ?? null,
             allowWhenNoPost: Boolean(req.body?.allowWhenNoPost),
+            confirmDuplicateMeal: Boolean(req.body?.confirmDuplicateMeal),
             taxTransactionCodeId:
               req.body?.taxTransactionCodeId !== undefined
                 ? parsePositiveInt(req.body.taxTransactionCodeId, 'taxTransactionCodeId')

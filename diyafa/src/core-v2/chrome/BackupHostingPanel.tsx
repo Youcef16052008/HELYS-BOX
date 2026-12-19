@@ -19,6 +19,7 @@ interface BackupsResponse {
 
 interface SystemStatusResponse {
   readonly deployMode: string;
+  readonly sandboxMode?: boolean;
   readonly version: string;
   readonly domain: string;
   readonly backupCount: number;
@@ -111,6 +112,32 @@ export function BackupHostingPanel() {
         >
           {busy ? 'Sauvegarde...' : 'Sauvegarder maintenant'}
         </button>
+        {sysStatus?.sandboxMode && (
+          <button
+            type="button"
+            disabled={busy}
+            data-testid="sandbox-reset-button"
+            onClick={() => {
+              setBusy(true);
+              void apiRequest<{ roomsCount: number; reservationsCount: number }>(
+                '/system/sandbox/reset',
+                { method: 'POST' }
+              )
+                .then((res) => {
+                  setStatusMsg(
+                    `Sandbox réinitialisée : ${res.roomsCount} chambres, ${res.reservationsCount} réservations fictives.`
+                  );
+                })
+                .catch((err) => {
+                  setStatusMsg(err instanceof Error ? err.message : 'Erreur reset Sandbox.');
+                })
+                .finally(() => setBusy(false));
+            }}
+            className="h-9 px-3.5 rounded-lg border border-amber-500/40 bg-amber-500/15 text-amber-600 text-xs font-medium"
+          >
+            Réinitialiser la Sandbox
+          </button>
+        )}
       </div>
 
       {data?.staleWarning && (

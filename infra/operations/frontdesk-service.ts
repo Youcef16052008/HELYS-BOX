@@ -35,6 +35,12 @@ import {
   enqueueReservation,
   walkInCheckIn,
 } from './walkin-queue-service.ts';
+import {
+  detectForeignOccupantNationality,
+  enforceStrictCompanionPoliceGate,
+  ensurePrimaryOccupant,
+} from './occupants-service.ts';
+import { assertRateMappedForCheckIn } from './meal-entitlement-service.ts';
 
 export { dequeueReservation, enqueueReservation, walkInCheckIn };
 
@@ -121,7 +127,7 @@ export function listTodayArrivals(
     status: r.status,
     guestName: r.guest_name,
     vipLevel: r.vip_level,
-    nationality: r.nationality,
+    nationality: detectForeignOccupantNationality(db, r.reservation_id, r.nationality) ?? r.nationality,
     checkedInAt: r.checked_in_at,
     policeDeclaredAt: r.police_declared_at,
     arrivalDate: r.arrival_date,
@@ -147,7 +153,7 @@ export function checkInReservation(db: DatabaseSync, input: CheckInInput): Check
     const res = db
       .prepare(
         `SELECT id, confirmation_no, guest_profile_id, company_profile_id, status,
-                arrival_date, departure_date, is_day_use, room_type_id, rtc_room_type_id,
+                arrival_date, departure_date, is_day_use, adults, room_type_id, rtc_room_type_id,
                 payment_method, no_post_flag, queue_entered_at
          FROM reservations WHERE id = ?`
       )
@@ -161,6 +167,7 @@ export function checkInReservation(db: DatabaseSync, input: CheckInInput): Check
           arrival_date: string;
           departure_date: string;
           is_day_use: number;
+          adults: number;
           room_type_id: number;
           rtc_room_type_id: number;
           payment_method: PaymentMethod;
@@ -171,6 +178,7 @@ export function checkInReservation(db: DatabaseSync, input: CheckInInput): Check
 
     if (!res) throw new Error(`RESERVATION_NOT_FOUND: reservation ${input.reservationId} introuvable.`);
     assertReservationTransition(res.status, 'CHECKED_IN');
+    assertRateMappedForCheckIn(db, res.id);
     if (res.arrival_date !== businessDate) {
       throw new Error(
         `CHECK_IN_WRONG_DATE: arrivee prevue le ${res.arrival_date}, date comptable actuelle ${businessDate}.`
@@ -181,6 +189,15 @@ export function checkInReservation(db: DatabaseSync, input: CheckInInput): Check
     if (roomPropId !== propertyId) {
       throw new Error(`CROSS_PROPERTY_ROOM: chambre #${input.roomId} n appartient pas a l etablissement #${propertyId}.`);
     }
+
+    ensurePrimaryOccupant(db, res.id, propertyId);
+    enforceStrictCompanionPoliceGate(db, {
+      propertyId,
+      reservationId: res.id,
+      adults: res.adults,
+      actorRole: input.actorRole,
+      bypassByManager: input.overrideCompanionCheck,
+    });
 
     if (hasColumn(db, 'profiles', 'is_restricted')) {
       const guest = db

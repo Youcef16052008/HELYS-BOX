@@ -63,6 +63,8 @@ export interface CheckInInput {
   readonly reservationId: number;
   readonly roomId: number;
   readonly actorUserId: number;
+  readonly actorRole?: UserRole;
+  readonly overrideCompanionCheck?: boolean;
   readonly managerPin?: string;
   readonly now?: Date;
 }

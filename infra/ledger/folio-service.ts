@@ -8,6 +8,10 @@ import {
   splitTtcToHtAndTaxMinor,
 } from '../../core/fiscal/dz-fiscal.ts';
 import type { StampDutyBracket } from '../../core/fiscal/dz-fiscal.ts';
+import { extractFiscalActiveFlags } from '../../core/fiscal/feature-flags.ts';
+import { loadPropertyFeatureFlags } from '../fiscal/property-flags-service.ts';
+import { assertMealChargeNotDuplicated } from '../operations/meal-entitlement-service.ts';
+import { assertPaymentReferenceNotReplayed } from './payment-replay-shield.ts';
 import {
   computeTaxMinor,
   evaluateReceptionSecurityGate,
@@ -168,6 +172,7 @@ export function postCharge(
     readonly reference?: string | null;
     readonly supplement?: string | null;
     readonly allowWhenNoPost?: boolean;
+    readonly confirmDuplicateMeal?: boolean;
     readonly taxTransactionCodeId?: number;
     readonly managerPin?: string;
     readonly actorUserId: number;
@@ -203,6 +208,11 @@ export function postCharge(
         `INVALID_TX_CATEGORY: postCharge n accepte que les codes de prestation CHARGE (recu: ${tc.category}).`
       );
     }
+    assertMealChargeNotDuplicated(db, {
+      reservationId: input.reservationId,
+      txCode: tc.code,
+      confirmDuplicateMeal: input.confirmDuplicateMeal,
+    });
 
     const noPostOverrideAuthorized =
       input.allowWhenNoPost === true &&
@@ -422,6 +432,14 @@ export function postPaymentOrDeposit(
 
     // Règle R4 (Spec v1.1) : référence obligatoire sur Chèque et Virement bancaire
     assertPaymentReferenceIfRequired(tc.code, input.reference);
+    // Bouclier anti-rejeu (ID-411) : interdit la réutilisation d'une référence bancaire / CCP / BaridiMob
+    if (!isRefund) {
+      assertPaymentReferenceNotReplayed(db, {
+        propertyId,
+        paymentCodeOrMethod: tc.code,
+        reference: input.reference,
+      });
+    }
 
     if (isRefund) {
       const { policy, managerPinHash } = loadSecurityPolicyWithHash(db, propertyId);
@@ -468,7 +486,9 @@ export function postPaymentOrDeposit(
     if (input.applyStampDuty && isCash && !isRefund) {
       const brackets = loadActiveStampDutyBrackets(db, businessDate);
       const stampMethod = isCash ? 'CASH' : 'NON_CASH';
-      const computed = computeStampDutyMinor(input.amountMinor, brackets, stampMethod);
+      const propFlags = loadPropertyFeatureFlags(db, propertyId);
+      const activeFlags = extractFiscalActiveFlags(propFlags, businessDate);
+      const computed = computeStampDutyMinor(input.amountMinor, brackets, stampMethod, activeFlags);
       const timbreTx = db
         .prepare(`SELECT id FROM transaction_codes WHERE UPPER(code) = 'TIMBRE' LIMIT 1`)
         .get() as { id: number } | undefined;

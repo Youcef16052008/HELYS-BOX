@@ -1,19 +1,23 @@
 import { Router } from 'express';
 import type { Response } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
-import {
-  renderPoliceFormPdfBuffer,
-  renderPoliceRegisterCsv,
-} from '../../core/operations/police-form.ts';
-import { renderPoliceFormPdfUnicode } from '../../core/pdf/unicode-pdf.ts';
+import { renderPoliceRegisterCsv } from '../../core/operations/police-form.ts';
+import { renderMultiOccupantPolicePdf } from '../../core/pdf/police-multi-pdf.ts';
 import { markPoliceDeclarationDeposited } from '../operations/police-declare-service.ts';
 import type { UserRole } from '../../core/operations/types.ts';
 import { resolveAuthorizedPropertyId } from '../inventory/db-tx.ts';
 import {
   getReservationPoliceRecord,
-  listPropertyPoliceRegister,
   updateReservationPoliceGuest,
 } from '../operations/police-service.ts';
+import {
+  addReservationOccupant,
+  deleteReservationOccupant,
+  listOccupantPoliceRecordsForReservation,
+  listPropertyOccupantPoliceRegister,
+  listReservationOccupants,
+} from '../operations/occupants-service.ts';
+import type { OccupantRole } from '../operations/occupants-service.ts';
 import { createAuthMiddleware, sendApiError } from './session-auth.ts';
 import type { AuthedRequest, SessionSigner } from './session-auth.ts';
 
@@ -63,7 +67,7 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
         resolveOptionalPropertyId(req, 'query')
       );
       const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-      const records = listPropertyPoliceRegister(db, propertyId, { date });
+      const records = listPropertyOccupantPoliceRegister(db, propertyId, { date });
       res.json({
         propertyId,
         count: records.length,
@@ -83,7 +87,7 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
         resolveOptionalPropertyId(req, 'query')
       );
       const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-      const records = listPropertyPoliceRegister(db, propertyId, { date });
+      const records = listPropertyOccupantPoliceRegister(db, propertyId, { date });
       const csv = renderPoliceRegisterCsv(records);
       const tag = safeFilenamePart(date || 'actifs');
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
@@ -153,12 +157,9 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
         resolveOptionalPropertyId(req, 'query')
       );
       const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
-      const record = getReservationPoliceRecord(db, reservationId, propertyId);
-      const needsUnicode = Array.from(JSON.stringify(record)).some((ch) => ch.charCodeAt(0) > 255);
-      const pdfBuffer = needsUnicode
-        ? await renderPoliceFormPdfUnicode(record).catch(() => renderPoliceFormPdfBuffer(record))
-        : renderPoliceFormPdfBuffer(record);
-      const filePart = safeFilenamePart(record.confirmationNo);
+      const records = listOccupantPoliceRecordsForReservation(db, reservationId, propertyId);
+      const pdfBuffer = await renderMultiOccupantPolicePdf(records);
+      const filePart = safeFilenamePart(records[0].confirmationNo);
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `inline; filename="fiche-police-${filePart}.pdf"`);
       res.send(pdfBuffer);
@@ -175,9 +176,9 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
         resolveOptionalPropertyId(req, 'query')
       );
       const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
-      const record = getReservationPoliceRecord(db, reservationId, propertyId);
-      const csv = renderPoliceRegisterCsv([record]);
-      const filePart = safeFilenamePart(record.confirmationNo);
+      const records = listOccupantPoliceRecordsForReservation(db, reservationId, propertyId);
+      const csv = renderPoliceRegisterCsv(records);
+      const filePart = safeFilenamePart(records[0]?.confirmationNo ?? String(reservationId));
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="fiche-police-${filePart}.csv"`);
       res.send(csv);
@@ -185,6 +186,75 @@ export function createPoliceRouter(db: DatabaseSync, signer: SessionSigner): Rou
       sendApiError(res, err);
     }
   });
+
+  router.get('/police/reservations/:reservationId/occupants', (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveAuthorizedPropertyId(
+        db,
+        req.actor!.userId,
+        resolveOptionalPropertyId(req, 'query')
+      );
+      const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
+      const occupants = listReservationOccupants(db, reservationId, propertyId);
+      res.json({ reservationId, occupants });
+    } catch (err) {
+      sendApiError(res, err);
+    }
+  });
+
+  router.post('/police/reservations/:reservationId/occupants', (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveAuthorizedPropertyId(
+        db,
+        req.actor!.userId,
+        resolveOptionalPropertyId(req, 'body')
+      );
+      const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const occupants = addReservationOccupant(db, {
+        propertyId,
+        reservationId,
+        actorUserId: req.actor!.userId,
+        profileId: body.profileId !== undefined ? parsePositiveInt(body.profileId, 'profileId') : undefined,
+        occupantRole: String(body.occupantRole ?? 'COMPANION').toUpperCase() as OccupantRole,
+        lastName: body.lastName as string | undefined,
+        firstName: body.firstName as string | null | undefined,
+        nationality: body.nationality as string | null | undefined,
+        birthDate: body.birthDate as string | null | undefined,
+        birthPlace: body.birthPlace as string | null | undefined,
+        idDocType: body.idDocType as string | null | undefined,
+        idDocNumber: body.idDocNumber as string | null | undefined,
+        phone: body.phone as string | null | undefined,
+      });
+      res.status(201).json({ reservationId, occupants });
+    } catch (err) {
+      sendApiError(res, err);
+    }
+  });
+
+  router.delete(
+    '/police/reservations/:reservationId/occupants/:occupantId',
+    (req: AuthedRequest, res: Response) => {
+      try {
+        const propertyId = resolveAuthorizedPropertyId(
+          db,
+          req.actor!.userId,
+          resolveOptionalPropertyId(req, 'query')
+        );
+        const reservationId = parsePositiveInt(req.params.reservationId, 'reservationId');
+        const occupantId = parsePositiveInt(req.params.occupantId, 'occupantId');
+        const occupants = deleteReservationOccupant(db, {
+          propertyId,
+          reservationId,
+          occupantId,
+          actorUserId: req.actor!.userId,
+        });
+        res.json({ reservationId, occupants });
+      } catch (err) {
+        sendApiError(res, err);
+      }
+    }
+  );
 
   router.post('/police/reservations/:reservationId/declare', (req: AuthedRequest, res: Response) => {
     try {

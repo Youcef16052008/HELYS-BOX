@@ -21,6 +21,9 @@ import {
 } from './spec-v1-1-migration.ts';
 import { registerDatabasePath } from './backup-service.ts';
 import { applyTranche2Migration } from './tranche2-migration.ts';
+import { applyV11SprintAMigration } from './v1-1-sprint-a-migration.ts';
+import { applyV11SprintBMigration } from './v1-1-sprint-b-migration.ts';
+import { applyV11SprintCMigration } from './v1-1-sprint-c-migration.ts';
 
 function todayAlgiersYmd(): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -153,6 +156,9 @@ export function bootstrapCoreV2Database(options?: BootstrapDbOptions): DatabaseS
   applyMultiPropertyMigration(db);
   applySpecV11Migration(db);
   applyTranche2Migration(db);
+  applyV11SprintAMigration(db);
+  applyV11SprintBMigration(db);
+  applyV11SprintCMigration(db);
 
   const hotelRow = db.prepare(`SELECT id FROM hotel_state WHERE id = 1`).get();
   if (!hotelRow && options?.seedDemoData !== false) {

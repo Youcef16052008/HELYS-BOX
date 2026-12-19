@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type { FiscalActiveFlags } from './feature-flags.ts';
+import { PLF2027_UNCLASSIFIED_RATE_MINOR } from './feature-flags.ts';
 
 export type TaxRegime = 'REEL' | 'IFU';
 export type DocumentType = 'INV' | 'CN' | 'REC';
@@ -144,7 +146,8 @@ const STAMP_SLICE_MINOR = 10_000; // Tranche de 100 DA entamée (10 000 centimes
 export function computeStampDutyMinor(
   cashAmountMinor: number,
   brackets: readonly StampDutyBracket[] = DEFAULT_DZ_STAMP_DUTY_BRACKETS,
-  paymentMethod: string = 'CASH'
+  paymentMethod: string = 'CASH',
+  activeFlags?: FiscalActiveFlags
 ): number {
   if (!Number.isInteger(cashAmountMinor) || cashAmountMinor < 0) {
     throw new Error(`INVALID_STAMP_AMOUNT: montant especes invalide (${cashAmountMinor}).`);
@@ -164,6 +167,13 @@ export function computeStampDutyMinor(
   let duty = Math.round((roundedBaseMinor * bracket.rateBps) / 10_000);
   if (duty < bracket.minDutyMinor) duty = bracket.minDutyMinor;
   if (bracket.maxDutyMinor !== null && duty > bracket.maxDutyMinor) duty = bracket.maxDutyMinor;
+  if (
+    activeFlags?.stampCap10000Minor !== undefined &&
+    activeFlags.stampCap10000Minor !== null &&
+    duty > activeFlags.stampCap10000Minor
+  ) {
+    duty = activeFlags.stampCap10000Minor;
+  }
   return duty;
 }
 
@@ -330,6 +340,7 @@ export function resolveTouristTaxRateForStayDate(params: {
   readonly businessDate: string;
   readonly approvedRateMinorPerAdultNight?: number | null;
   readonly approvalReference?: string | null;
+  readonly activeFlags?: FiscalActiveFlags;
 }): TouristTaxRateResolution {
   const stars = Number(params.stars);
   const stayDate = params.businessDate;
@@ -395,6 +406,20 @@ export function resolveTouristTaxRateForStayDate(params: {
         source: 'HOTEL_CONFIGURATION_APPROVED',
         legalBasis: `Configuration hoteliere approuvee pour etablissement non classe (reference: ${params.approvalReference?.trim() || 'non fournie'})`,
         approvalReference: params.approvalReference?.trim() || null,
+      };
+    }
+
+    if (params.activeFlags?.allowUnclassified50Da) {
+      return {
+        ok: true,
+        stars,
+        rateMinorPerAdultNight: PLF2027_UNCLASSIFIED_RATE_MINOR,
+        childRateMinorPerNight: 0,
+        effectiveFrom: DZ_TOURIST_TAX_ZERO_STARS_PROPOSED_EFFECTIVE_FROM,
+        effectiveTo: null,
+        source: 'HOTEL_CONFIGURATION_APPROVED',
+        legalBasis: 'PLF 2027 (flag plf2027_unclassified_50da actif) : 50 DA / adulte / nuit',
+        approvalReference: 'plf2027_unclassified_50da',
       };
     }
 

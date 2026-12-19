@@ -16,6 +16,14 @@ import { createDashboardRouter } from './dashboard-router.ts';
 import { createMorningBriefRouter } from './morning-brief-router.ts';
 import { createStaffRouter } from './staff-router.ts';
 import { createPoliceRouter } from './police-router.ts';
+import { createLogbookRouter } from './logbook-router.ts';
+import { createMealRouter } from './meal-router.ts';
+import { createGroupRouter } from './group-router.ts';
+import { createArRouter } from './ar-router.ts';
+import { createPaymentLinksRouter } from './payment-links-router.ts';
+import { createComplaintsRouter } from './complaints-router.ts';
+import { createImportRouter } from './import-router.ts';
+import { createSandboxRouter } from './sandbox-router.ts';
 
 export interface CoreV2ApiOptions {
   readonly sessionSecret?: string;
@@ -50,11 +58,19 @@ export function createHelysApiBundle(db: DatabaseSync, options?: CoreV2ApiOption
   v2Router.use(createUserPreferencesRouter(db, signer));
   v2Router.use(createPropertySettingsRouter(db, signer));
   v2Router.use(createBackupRouter(db, signer));
+  v2Router.use(createSandboxRouter(db, signer));
+  v2Router.use(createImportRouter(db, signer));
   v2Router.use(createStaffRouter(db, signer));
   v2Router.use(onboardingRouter);
   v2Router.use(dashboardRouter);
   v2Router.use(createMorningBriefRouter(db, signer));
   v2Router.use(createOperationsRouter(db, { resolveActor }));
+  v2Router.use(createComplaintsRouter(db, signer));
+  v2Router.use(createLogbookRouter(db, signer));
+  v2Router.use(createMealRouter(db, signer));
+  v2Router.use(createGroupRouter(db, signer));
+  v2Router.use(createArRouter(db, signer));
+  v2Router.use(createPaymentLinksRouter(db, signer));
   v2Router.use(createPoliceRouter(db, signer));
   v2Router.use(createLedgerRouter(db, { resolveActor }));
   v2Router.use(createNightAuditRouter(db, { resolveActor }));

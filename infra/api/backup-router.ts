@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { Router } from 'express';
 import type { Response } from 'express';
 import { createWalSafeBackup, getRegisteredDatabasePath } from '../db/backup-service.ts';
+import { isSandboxModeEnabled } from '../db/sandbox-runtime.ts';
 import { insertAuditLog } from '../inventory/db-tx.ts';
 import { createAuthMiddleware, sendApiError } from './session-auth.ts';
 import type { AuthedRequest, SessionSigner } from './session-auth.ts';
@@ -40,6 +41,7 @@ export function createBackupRouter(db: DatabaseSync, signer: SessionSigner): Rou
       res.json({
         ok: true,
         version: '1.1.0',
+        sandboxMode: isSandboxModeEnabled(),
         deployMode: process.env.HELYS_DEPLOY_MODE ?? 'local-box',
         domain: process.env.HELYS_DOMAIN ?? 'localhost',
         dbPath: getRegisteredDatabasePath(db) ?? 'data/helys-core-v2.sqlite',

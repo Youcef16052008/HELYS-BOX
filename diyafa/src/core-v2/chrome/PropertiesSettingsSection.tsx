@@ -5,6 +5,7 @@ import type { PropertyStructureMode, PropertySummary } from '../api';
 import type { LocaleId } from '../chrome/preferences';
 import { ALGERIA_WILAYAS_LIST, TOURIST_TAX_DA_BY_STARS } from '../onboarding/onboardingI18n';
 import { PropertyFiscalEditor } from './PropertyFiscalEditor';
+import { CsvImportModal } from './CsvImportModal';
 
 interface PropertiesSettingsSectionProps {
   locale: LocaleId;
@@ -92,6 +93,7 @@ export function PropertiesSettingsSection({
 }: PropertiesSettingsSectionProps) {
   const c = COPY[locale];
   const [showForm, setShowForm] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [name, setName] = useState('');
   const [wilaya, setWilaya] = useState('31 - Oran');
   const [stars, setStars] = useState(4);
@@ -160,6 +162,15 @@ export function PropertiesSettingsSection({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            data-testid="open-csv-import-button"
+            className="px-3 h-9 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+            style={{ background: 'var(--hc-bg-surface-2)', border: '1px solid var(--hc-border)', color: 'var(--hc-text-1)' }}
+          >
+            Import CSV (&lt; 48h)
+          </button>
           <button
             type="button"
             onClick={onOpenOnboardingWizard}
@@ -300,6 +311,13 @@ export function PropertiesSettingsSection({
           setMsg({ ok: kind === 'ok', text });
         }}
       />
+      {importOpen && (
+        <CsvImportModal
+          onClose={() => setImportOpen(false)}
+          onImported={() => void onPropertyAdded()}
+          onNotify={(kind, text) => setMsg({ ok: kind === 'ok', text })}
+        />
+      )}
     </section>
   );
 }

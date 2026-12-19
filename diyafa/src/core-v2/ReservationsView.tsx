@@ -5,6 +5,7 @@ import type { AuthUser, BootstrapPayload } from './api';
 import { PoliceFormModal } from './PoliceFormModal';
 import { ProfileEditorModal } from './ProfileEditorModal';
 import { RoomDiaryGrid } from './RoomDiaryGrid';
+import { GroupsPanel } from './GroupsPanel';
 
 interface AvailabilityRow {
   stayDate: string;
@@ -54,7 +55,7 @@ export function ReservationsView({
   const [reservations, setReservations] = useState<ReservationRow[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [policeResId, setPoliceResId] = useState<number | null>(null);
-  const [viewTab, setViewTab] = useState<'availability' | 'diary'>('availability');
+  const [viewTab, setViewTab] = useState<'availability' | 'diary' | 'groups'>('availability');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const individuals = bootstrap.profiles.filter((p) => p.profileType === 'INDIVIDUAL');
@@ -152,6 +153,13 @@ export function ReservationsView({
           >
             Planning Chambres (7 jours)
           </button>
+          <button
+            type="button"
+            onClick={() => setViewTab('groups')}
+            className={`px-3 py-1.5 rounded-md ${viewTab === 'groups' ? 'bg-teal-700 text-white' : ''}`}
+          >
+            Groupes &amp; Familles
+          </button>
         </div>
         {canWrite && (
           <button
@@ -165,7 +173,9 @@ export function ReservationsView({
         )}
       </div>
 
-      {viewTab === 'diary' ? (
+      {viewTab === 'groups' ? (
+        <GroupsPanel bootstrap={bootstrap} canWrite={canWrite} onNotify={onNotify} />
+      ) : viewTab === 'diary' ? (
         <RoomDiaryGrid
           businessDate={bdate}
           rooms={bootstrap.rooms}

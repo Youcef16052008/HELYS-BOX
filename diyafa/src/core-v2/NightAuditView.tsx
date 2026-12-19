@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { MoonStar, ShieldCheck } from 'lucide-react';
 import { apiRequest, formatDzd } from './api';
 import type { AuthUser, BootstrapPayload } from './api';
+import { FiscalZSealsCard } from './FiscalZSealsCard';
 
 interface PrecheckReport {
   businessDate: string;
@@ -319,6 +320,14 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
           </div>
         )}
       </section>
+
+      <FiscalZSealsCard
+        currencyCode={cur}
+        businessDate={bootstrap.hotelState.currentBusinessDate}
+        activePropertyId={bootstrap.organization?.activePropertyId}
+        canDownloadAttestation={user.role === 'ADMIN' || user.role === 'MANAGER' || user.role === 'AUDITOR'}
+        onNotify={onNotify}
+      />
     </div>
   );
 }

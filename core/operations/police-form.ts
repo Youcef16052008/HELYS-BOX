@@ -60,6 +60,7 @@ export interface PoliceRecord {
   readonly adults: number;
   readonly children: number;
   readonly profileId: number;
+  readonly occupantRole?: string;
   readonly guest: PoliceGuestFields;
   readonly missingFields: readonly PoliceMandatoryFieldKey[];
   readonly missingLabels: readonly string[];

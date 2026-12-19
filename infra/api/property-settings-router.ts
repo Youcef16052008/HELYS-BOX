@@ -4,6 +4,11 @@ import type { DatabaseSync } from 'node:sqlite';
 import { hasColumn, insertAuditLog, resolveAuthorizedPropertyId, withTransaction } from '../inventory/db-tx.ts';
 import { createAuthMiddleware, sendApiError } from './session-auth.ts';
 import type { AuthedRequest, SessionSigner } from './session-auth.ts';
+import {
+  listPropertyFlagsWithMeta,
+  loadPropertyFeatureFlags,
+  updatePropertyFeatureFlags,
+} from '../fiscal/property-flags-service.ts';
 
 export function createPropertySettingsRouter(db: DatabaseSync, signer: SessionSigner): Router {
   const router = Router();
@@ -231,6 +236,70 @@ export function createPropertySettingsRouter(db: DatabaseSync, signer: SessionSi
         });
 
         res.json({ ok: true, roomTypeId });
+      } catch (err) {
+        sendApiError(res, err);
+      }
+    }
+  );
+
+  router.get(
+    '/core/properties/:id/flags',
+    requireAuth,
+    requireRoles('ADMIN', 'MANAGER'),
+    (req: AuthedRequest, res: Response) => {
+      try {
+        const propertyId = resolveAuthorizedPropertyId(db, req.actor!.userId, Number(req.params.id));
+        res.json({
+          propertyId,
+          flags: listPropertyFlagsWithMeta(db, propertyId),
+          map: loadPropertyFeatureFlags(db, propertyId),
+        });
+      } catch (err) {
+        sendApiError(res, err);
+      }
+    }
+  );
+
+  router.patch(
+    '/core/properties/:id/flags',
+    requireAuth,
+    requireRoles('ADMIN'),
+    (req: AuthedRequest, res: Response) => {
+      try {
+        const propertyId = resolveAuthorizedPropertyId(db, req.actor!.userId, Number(req.params.id));
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const updates = Array.isArray(body.updates)
+          ? body.updates
+          : body.key !== undefined
+            ? [{ key: body.key, enabled: body.enabled, effectiveFrom: body.effectiveFrom, config: body.config }]
+            : [];
+        const map = updatePropertyFeatureFlags(db, {
+          propertyId,
+          actorUserId: req.actor!.userId,
+          updates: updates.map((u) => {
+            const item = (u ?? {}) as Record<string, unknown>;
+            return {
+              key: String(item.key ?? ''),
+              enabled: Boolean(item.enabled),
+              effectiveFrom:
+                item.effectiveFrom === undefined
+                  ? undefined
+                  : item.effectiveFrom === null
+                    ? null
+                    : String(item.effectiveFrom),
+              config:
+                item.config && typeof item.config === 'object' && !Array.isArray(item.config)
+                  ? (item.config as Record<string, unknown>)
+                  : undefined,
+            };
+          }),
+        });
+        res.json({
+          ok: true,
+          propertyId,
+          flags: listPropertyFlagsWithMeta(db, propertyId),
+          map,
+        });
       } catch (err) {
         sendApiError(res, err);
       }

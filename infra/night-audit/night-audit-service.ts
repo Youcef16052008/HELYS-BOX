@@ -18,6 +18,7 @@ import {
   processPendingNoShows,
 } from './night-audit-postings.ts';
 import { getNightAuditPrecheck, resolveSystemTxCodes } from './precheck-and-chain.ts';
+import { appendFiscalZSeal } from './fiscal-z-service.ts';
 import { maybeCreateAutoBackupAfterNightAudit } from '../db/backup-service.ts';
 import type { WalSafeBackupResult } from '../db/backup-service.ts';
 
@@ -403,6 +404,14 @@ export function runAtomicNightAudit(
        SET status = 'COMPLETED', summary_json = ?, audit_hash = ?, completed_at = ?
        WHERE id = ?`
     ).run(summaryJson, auditHash, completedAt, runId);
+
+    // 7b. Scellé fiscal Z perpétuel (ID-119) dans la même transaction atomique
+    appendFiscalZSeal(db, {
+      propertyId,
+      businessDate,
+      nightAuditRunId: runId,
+      now: input.now,
+    });
 
     if (hasTable(db, 'properties')) {
       db.prepare(`UPDATE properties SET current_business_date = ? WHERE id = ?`).run(

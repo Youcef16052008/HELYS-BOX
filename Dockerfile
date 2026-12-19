@@ -1,13 +1,18 @@
-# Stage 1: Build frontend Vite + install production dependencies
+# Stage 1: Build frontend Vite + install dependencies from single lockfile (bun.lock)
 FROM node:22-bookworm-slim AS builder
 
+COPY --from=oven/bun:1 /usr/local/bin/bun /usr/local/bin/bun
+
 WORKDIR /app
-COPY package.json package-lock.json* bun.lock* ./
+COPY package.json bun.lock ./
 COPY diyafa/package.json ./diyafa/package.json
-RUN if [ -f package-lock.json ]; then npm ci --include=dev --ignore-scripts --no-audit --no-fund; else npm install --include=dev --ignore-scripts --no-audit --no-fund; fi
+RUN bun install --frozen-lockfile --ignore-scripts
 
 COPY . .
-RUN mkdir -p /app/ocr-tessdata && npm run build && npm prune --omit=dev --no-audit --no-fund
+RUN mkdir -p /app/ocr-tessdata \
+    && bun run build \
+    && rm -rf node_modules \
+    && bun install --frozen-lockfile --production --ignore-scripts
 
 # Stage 2: Minimal production runtime (non-root)
 FROM node:22-bookworm-slim AS runner

@@ -7,6 +7,7 @@ import type { CashierSession, RecentPayment } from './CashierPanel';
 import { FolioActionForms } from './FolioActionForms';
 import { FolioInvoicesPanel } from './FolioInvoicesPanel';
 import { FolioRoutingPanel } from './FolioRoutingPanel';
+import { PaymentLinkModal } from './PaymentLinkModal';
 
 interface FolioEntry {
   id: number;
@@ -76,6 +77,7 @@ export function FolioCashierView({
   const [managerPin, setManagerPin] = useState('');
   const [voidReason, setVoidReason] = useState('Erreur de saisie');
   const [openFolioMode, setOpenFolioMode] = useState(false);
+  const [payLinkOpen, setPayLinkOpen] = useState(false);
 
   const chargeCodes = bootstrap.transactionCodes.filter((t) => t.category === 'CHARGE' && !t.isSystemOnly);
   const paymentCodes = bootstrap.transactionCodes.filter((t) => t.category === 'PAYMENT');
@@ -252,13 +254,27 @@ export function FolioCashierView({
               {canWrite && folio.status === 'OPEN' && (
                 <div className="flex flex-wrap items-center gap-2">
                   {(selectedOption?.status === 'CONFIRMED' || selectedOption?.status === 'CHECKED_IN') && (
-                    <button
-                      type="button"
-                      onClick={() => void handlePostStayCharges()}
-                      className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium whitespace-nowrap"
-                    >
-                      Poster nuitÃ©es
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPayLinkOpen(true)}
+                        className="h-9 px-3 rounded-lg border text-xs font-medium whitespace-nowrap"
+                        style={{
+                          background: 'var(--hc-bg-surface)',
+                          borderColor: 'var(--hc-border-strong)',
+                          color: 'var(--hc-text-1)',
+                        }}
+                      >
+                        Lien acompte
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handlePostStayCharges()}
+                        className="h-9 px-3 rounded-lg border border-[var(--hc-border-strong)] bg-[var(--hc-bg-surface)] hover:bg-[var(--hc-bg-canvas)] text-[var(--hc-text-1)] text-xs font-medium whitespace-nowrap"
+                      >
+                        Poster nuitÃ©es
+                      </button>
+                    </>
                   )}
                   {selectedOption?.status === 'CHECKED_IN' && (
                     <>
@@ -458,6 +474,18 @@ export function FolioCashierView({
           void loadCashierAndOptions();
         }}
       />
+      {payLinkOpen && folio && (
+        <PaymentLinkModal
+          reservationId={folio.reservationId}
+          currencyCode={cur}
+          onClose={() => setPayLinkOpen(false)}
+          onConfirmed={() => {
+            onRefresh();
+            void loadCashierAndOptions();
+          }}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 }

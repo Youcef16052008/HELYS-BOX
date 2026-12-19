@@ -7,6 +7,7 @@ uploads/
 .dev-session-secret
 data/.dev-session-secret
 .tmp-tests/
+tmp/
 logs/
 .env
 _legacy_archive/

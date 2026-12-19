@@ -318,6 +318,14 @@ export function HelysCoreApp() {
         }}
         onLogout={() => void handleLogout()}
       >
+        {bootstrap?.sandboxMode && (
+          <div
+            data-testid="sandbox-banner"
+            className="px-4 py-1.5 rounded-lg border text-xs font-semibold text-center bg-amber-500/20 border-amber-500/40 text-amber-600"
+          >
+            MODE FORMATION / SANDBOX — DONNÉES FICTIVES
+          </div>
+        )}
         {banner && (
           <div
             className={`px-4 py-3 rounded-lg border text-sm flex items-center justify-between gap-4 ${

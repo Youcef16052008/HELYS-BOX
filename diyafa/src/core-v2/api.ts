@@ -61,6 +61,7 @@ export interface CashierShiftSummary {
 }
 
 export interface BootstrapPayload {
+  sandboxMode?: boolean;
   hotelState: HotelState;
   organization?: OrganizationProperties;
   activeCashierShift?: CashierShiftSummary | null;

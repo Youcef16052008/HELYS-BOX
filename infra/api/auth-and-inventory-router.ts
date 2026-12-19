@@ -5,6 +5,7 @@ import type { UserRole } from '../../core/operations/types.ts';
 import {
   getCurrentBusinessDate,
   getPropertyFiscalContext,
+  hasColumn,
   insertAuditLog,
   resolveAuthorizedPropertyId,
   resolveReservationPropertyId,
@@ -22,6 +23,8 @@ import {
 } from './session-auth.ts';
 import type { AuthedRequest, SessionSigner } from './session-auth.ts';
 import { readHotelStateSummary } from './auth-extensions.ts';
+import { detectForeignOccupantNationality } from '../operations/occupants-service.ts';
+import { isSandboxModeEnabled } from '../db/sandbox-runtime.ts';
 import {
   listOrganizationProperties,
   readOpenCashierShiftSummary,
@@ -131,6 +134,7 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
       const activeProp = orgProps.properties.find((p) => p.id === propId);
 
       res.json({
+        sandboxMode: isSandboxModeEnabled(),
         hotelState: {
           hotelName: activeProp?.name || hotel.hotelName,
           currencyCode: fiscalCtx.currencyCode || hotel.currencyCode,
@@ -207,6 +211,7 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
       const endDate = typeof req.query.endDate === 'string' && req.query.endDate ? req.query.endDate : startDate;
       const roomTypeId = req.query.roomTypeId ? Number(req.query.roomTypeId) : undefined;
       res.json({
+        sandboxMode: isSandboxModeEnabled(),
         availability: getNightlyAvailability(db, { propertyId: propId, startDate, endDate, roomTypeId }),
       });
     } catch (err) {
@@ -219,14 +224,20 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
       const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : null;
       const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
       const propId = resolveHeaderOrParamProp(req, req.query.propertyId);
+      const hasPoliceDeclared = hasColumn(db, 'reservations', 'police_declared_at');
+      const hasMealPlan = hasColumn(db, 'reservations', 'meal_plan_code');
       const rows = db
         .prepare(
           `SELECT r.id, r.confirmation_no, r.status, r.arrival_date, r.departure_date, r.is_day_use,
                   r.adults, r.children, r.room_type_id, rt.code AS room_type_code, r.room_id, rm.room_number,
                   r.payment_method, r.no_post_flag, r.queue_entered_at, r.eta,
+                  r.checked_in_at, ${hasPoliceDeclared ? 'r.police_declared_at' : 'NULL AS police_declared_at'},
+                  ${hasMealPlan ? "COALESCE(r.meal_plan_code, 'RO')" : "'RO'"} AS meal_plan_code,
+                  ${hasMealPlan ? 'COALESCE(r.unmapped_rate_flag, 0)' : '0'} AS unmapped_rate_flag,
                   COALESCE(r.do_not_move, r.is_room_locked, 0) AS do_not_move,
                   r.hold_expires_at, COALESCE(r.is_open_folio, 0) AS is_open_folio,
                   TRIM(COALESCE(g.first_name, '') || ' ' || g.last_name) AS guest_name,
+                  g.nationality AS guest_nationality,
                   g.vip_level, c.last_name AS company_name,
                   COALESCE((SELECT SUM(rn.rate_minor) FROM reservation_nights rn WHERE rn.reservation_id = r.id AND rn.status != 'CANCELLED'), 0) AS est_room_total_minor,
                   COALESCE((SELECT SUM(le.amount_minor) FROM folios f JOIN folio_windows fw ON fw.folio_id = f.id JOIN ledger_entries le ON le.folio_window_id = fw.id WHERE f.reservation_id = r.id), 0) AS folio_balance_minor
@@ -255,10 +266,15 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
         no_post_flag: number;
         queue_entered_at: string | null;
         eta: string | null;
+        checked_in_at: string | null;
+        police_declared_at: string | null;
+        meal_plan_code: string;
+        unmapped_rate_flag: number;
         do_not_move: number;
         hold_expires_at: string | null;
         is_open_folio: number;
         guest_name: string;
+        guest_nationality: string | null;
         vip_level: string;
         company_name: string | null;
         est_room_total_minor: number;
@@ -275,6 +291,7 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
         : rows;
 
       res.json({
+        sandboxMode: isSandboxModeEnabled(),
         reservations: filtered.map((r) => ({
           id: r.id,
           confirmationNo: r.confirmation_no,
@@ -296,6 +313,12 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
           holdExpiresAt: r.hold_expires_at,
           isOpenFolio: r.is_open_folio === 1,
           guestName: r.guest_name,
+          nationality:
+            detectForeignOccupantNationality(db, r.id, r.guest_nationality) ?? r.guest_nationality,
+          checkedInAt: r.checked_in_at,
+          policeDeclaredAt: r.police_declared_at,
+          mealPlanCode: r.meal_plan_code,
+          unmappedRateFlag: r.unmapped_rate_flag === 1,
           vipLevel: r.vip_level,
           companyName: r.company_name,
           estRoomTotalMinor: r.est_room_total_minor,
@@ -364,7 +387,8 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
         creditLimitMinor: b.creditLimitMinor !== undefined ? Number(b.creditLimitMinor) : undefined,
         isRestricted: b.isRestricted !== undefined ? Boolean(b.isRestricted) : undefined,
       });
-      res.json({ profile: updated });
+      res.json({
+        sandboxMode: isSandboxModeEnabled(), profile: updated });
     } catch (err) {
       sendApiError(res, err);
     }
@@ -390,6 +414,20 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
         eta: req.body?.eta ?? null,
         createdByUserId: req.actor!.userId,
       });
+      if (hasColumn(db, 'reservations', 'meal_plan_code')) {
+        const rawMeal = String(req.body?.mealPlanCode ?? 'RO').toUpperCase();
+        const mealPlanCode = ['RO', 'BB', 'HB', 'FB', 'AI'].includes(rawMeal) ? rawMeal : 'RO';
+        db.prepare(
+          `UPDATE reservations
+           SET meal_plan_code = ?, meal_plan_prepaid = ?, unmapped_rate_flag = ?
+           WHERE id = ?`
+        ).run(
+          mealPlanCode,
+          req.body?.mealPlanPrepaid ? 1 : 0,
+          req.body?.unmappedRateFlag ? 1 : 0,
+          result.id
+        );
+      }
       res.status(201).json(result);
     } catch (err) {
       sendApiError(res, err);

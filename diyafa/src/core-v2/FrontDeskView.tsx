@@ -5,6 +5,8 @@ import type { AuthUser, BootstrapPayload } from './api';
 import { FrontDeskRowMenu } from './FrontDeskRowMenu';
 import { PoliceFormModal } from './PoliceFormModal';
 import { Foreign24hAlertBadge } from './Foreign24hAlertBadge';
+import { ShiftLogbookDrawer } from './ShiftLogbookDrawer';
+import { BreakfastBoardModal } from './BreakfastBoardModal';
 import { WalkInForm } from './WalkInForm';
 
 interface ReservationItem {
@@ -57,6 +59,7 @@ export function FrontDeskView({
   const [selectedRoomByRes, setSelectedRoomByRes] = useState<Record<number, number>>({});
   const [showWalkIn, setShowWalkIn] = useState(false);
   const [policeResId, setPoliceResId] = useState<number | null>(null);
+  const [breakfastOpen, setBreakfastOpen] = useState(false);
   const [pinPromptRes, setPinPromptRes] = useState<{ res: ReservationItem; roomId: number } | null>(null);
   const [managerPin, setManagerPin] = useState('');
 
@@ -183,6 +186,28 @@ export function FrontDeskView({
         </form>
 
         <div className="flex items-center gap-2">
+          {user.role !== 'AUDITOR' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setBreakfastOpen(true)}
+                data-testid="breakfast-board-button"
+                className="h-10 px-3 rounded-lg border text-xs font-medium whitespace-nowrap"
+                style={{
+                  background: 'var(--hc-bg-surface)',
+                  borderColor: 'var(--hc-border-strong)',
+                  color: 'var(--hc-text-1)',
+                }}
+              >
+                Petit-déj
+              </button>
+              <ShiftLogbookDrawer
+                rooms={bootstrap.rooms.map((r) => ({ id: r.id, roomNumber: r.roomNumber }))}
+                canWrite={canWrite || user.role === 'HOUSEKEEPING'}
+                onNotify={onNotify}
+              />
+            </>
+          )}
           {canWrite && optionHolds.length > 0 && (
             <button
               type="button"
@@ -478,6 +503,9 @@ export function FrontDeskView({
           onClose={() => setPoliceResId(null)}
           onNotify={onNotify}
         />
+      )}
+      {breakfastOpen && (
+        <BreakfastBoardModal onClose={() => setBreakfastOpen(false)} onNotify={onNotify} />
       )}
     </div>
   );

@@ -17,8 +17,19 @@ import {
   getTrialBalanceReport,
 } from '../night-audit/reports-service.ts';
 import { getScfAndG50Report } from '../night-audit/scf-report-service.ts';
+import {
+  HELYS_SOFTWARE_VERSION,
+  listFiscalZSeals,
+  verifyFiscalZChain,
+} from '../night-audit/fiscal-z-service.ts';
+import { renderAttestationCaisse2027Pdf } from '../../core/pdf/attestation-caisse-pdf.ts';
+import { nowAlgiersIso } from '../../core/operations/fsm.ts';
 import { loadSecurityPolicyWithHash } from '../ledger/ledger-helpers.ts';
-import { resolveAuthorizedPropertyId, resolveReservationPropertyId } from '../inventory/db-tx.ts';
+import {
+  getPropertyFiscalContext,
+  resolveAuthorizedPropertyId,
+  resolveReservationPropertyId,
+} from '../inventory/db-tx.ts';
 import { readManagerPin } from './idempotency.ts';
 
 const VALID_ROLES: ReadonlySet<string> = new Set<UserRole>([
@@ -198,6 +209,50 @@ export function createNightAuditRouter(db: DatabaseSync, options: NightAuditRout
     try {
       const propertyId = resolveReqProp(req, 'query');
       res.json(verifyNightAuditChain(db, propertyId));
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  // 2b. Scellé fiscal Z perpétuel & Attestation Caisse 2027 PDF (ID-119)
+  router.get('/night-audit/z-seals', requireRoles(...AUDIT_READ), (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveReqProp(req, 'query');
+      const limit = req.query.limit !== undefined ? Number(req.query.limit) : 60;
+      res.json({
+        propertyId,
+        seals: listFiscalZSeals(db, propertyId, Number.isFinite(limit) ? limit : 60),
+        chain: verifyFiscalZChain(db, propertyId),
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/night-audit/attestation-2027/pdf', requireRoles(...REPORTS_READ), async (req: AuthedRequest, res: Response) => {
+    try {
+      const propertyId = resolveReqProp(req, 'query');
+      const fiscal = getPropertyFiscalContext(db, propertyId);
+      const chain = verifyFiscalZChain(db, propertyId);
+      const pdf = await renderAttestationCaisse2027Pdf({
+        hotelName: fiscal.hotelName,
+        nif: fiscal.nif,
+        nis: fiscal.nis,
+        rc: fiscal.rc,
+        ai: fiscal.ai,
+        softwareVersion: HELYS_SOFTWARE_VERSION,
+        currencyCode: fiscal.currencyCode,
+        issuedAtIso: nowAlgiersIso(),
+        latestSeqNo: chain.latestSeqNo,
+        grandTotalCumulativeMinor: chain.grandTotalCumulativeMinor,
+        latestSealHash: chain.latestSealHash,
+        checkedCount: chain.checkedCount,
+        chainValid: chain.valid,
+        chainError: chain.error,
+      });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename="attestation-caisse-helys-2027.pdf"');
+      res.send(pdf);
     } catch (err) {
       sendError(res, err);
     }

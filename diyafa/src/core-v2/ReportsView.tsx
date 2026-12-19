@@ -3,6 +3,8 @@ import { Download, Printer } from 'lucide-react';
 import { apiRequest, formatDzd } from './api';
 import type { BootstrapPayload } from './api';
 import { ReportsScfTab } from './ReportsScfTab';
+import { ArAgingPanel } from './ArAgingPanel';
+import { ComplaintsPanel } from './ComplaintsPanel';
 
 interface FlashReport {
   businessDate: string;
@@ -83,7 +85,7 @@ interface ReportsViewProps {
 export function ReportsView({ bootstrap, onNotify }: ReportsViewProps) {
   const cur = bootstrap.hotelState.currencyCode;
   const [reportDate, setReportDate] = useState(bootstrap.hotelState.currentBusinessDate);
-  const [subTab, setSubTab] = useState<'flash' | 'trial' | 'statutory' | 'scf'>('flash');
+  const [subTab, setSubTab] = useState<'flash' | 'trial' | 'statutory' | 'scf' | 'ar' | 'complaints'>('flash');
   const [flash, setFlash] = useState<FlashReport | null>(null);
   const [trial, setTrial] = useState<TrialBalance | null>(null);
   const [statutory, setStatutory] = useState<StatutoryReport | null>(null);
@@ -119,11 +121,13 @@ export function ReportsView({ bootstrap, onNotify }: ReportsViewProps) {
             { id: 'trial', label: 'Balance GÃ©nÃ©rale' },
             { id: 'statutory', label: 'Ã‰tats F12 Â· F7 Â· F31 Â· F36' },
             { id: 'scf', label: 'G50 Â· Export SCF' },
+            { id: 'ar', label: 'Comptes Sociétés & AR' },
+            { id: 'complaints', label: 'Réclamations (92-101)' },
           ].map((tab) => (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setSubTab(tab.id as 'flash' | 'trial' | 'statutory' | 'scf')}
+              onClick={() => setSubTab(tab.id as 'flash' | 'trial' | 'statutory' | 'scf' | 'ar' | 'complaints')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 subTab === tab.id ? 'bg-teal-700 text-white shadow-xs' : 'text-[var(--hc-text-2)] hover:text-[var(--hc-text-1)]'
               }`}
@@ -389,6 +393,14 @@ export function ReportsView({ bootstrap, onNotify }: ReportsViewProps) {
             </div>
           </section>
         </div>
+      )}
+
+      {subTab === 'complaints' && (
+        <ComplaintsPanel businessDate={reportDate} onNotify={onNotify} />
+      )}
+
+      {subTab === 'ar' && (
+        <ArAgingPanel currencyCode={cur} asOfDate={reportDate} onNotify={onNotify} />
       )}
 
       {subTab === 'scf' && (

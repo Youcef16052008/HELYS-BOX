@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Building2, Save } from 'lucide-react';
 import { apiRequest } from '../api';
+import { PropertyFlagsPanel } from './PropertyFlagsPanel';
 
 interface RoomTypeRow {
   id: number;
@@ -229,6 +230,8 @@ export function PropertyFiscalEditor({ propertyId, onSaved, onNotify }: Property
           </div>
         </div>
       )}
+
+      <PropertyFlagsPanel propertyId={propertyId} onNotify={onNotify} />
     </section>
   );
 }

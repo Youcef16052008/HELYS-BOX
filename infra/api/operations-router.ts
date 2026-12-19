@@ -74,6 +74,8 @@ function mapDomainErrorStatus(message: string): number {
     message.includes('ROOM_MOVE_LOCKED') ||
     message.includes('TARGET_ROOM_') ||
     message.includes('CLEAN_ROOM_AVAILABLE') ||
+    message.includes('COMPANIONS_INCOMPLETE') ||
+    message.includes('UNMAPPED_RATE_REQUIRES_REVIEW') ||
     message.includes('ALREADY_RESOLVED') ||
     message.includes('NO_AVAILABILITY') ||
     message.includes('RATE_CLOSED')
@@ -209,6 +211,8 @@ export function createOperationsRouter(
             reservationId: parsePositiveInt(req.params.id, 'id'),
             roomId: parsePositiveInt(req.body?.roomId, 'roomId'),
             actorUserId: req.actor!.userId,
+            actorRole: req.actor!.role,
+            overrideCompanionCheck: Boolean(req.body?.overrideCompanionCheck),
             managerPin: readManagerPin(req),
           }),
       });

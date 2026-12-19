@@ -12,6 +12,7 @@ import { verifyLedgerChain } from '../ledger/ledger-helpers.ts';
 import { verifyInvoiceChain } from '../ledger/invoice-query-service.ts';
 import { verifyNightAuditChain } from '../night-audit/precheck-and-chain.ts';
 import { listHousekeepingDiscrepancies } from '../operations/housekeeping-discrepancy-service.ts';
+import { listOverdueCriticalComplaints } from '../operations/complaints-service.ts';
 
 export type MorningBriefRuleStatus = 'OK' | 'WARNING' | 'CRITICAL';
 export type MorningBriefAlertSeverity = 'WARNING' | 'CRITICAL';
@@ -620,6 +621,22 @@ export function buildMorningBrief(
       .get(reservationId) as { departure_date: string } | undefined;
     return row?.departure_date === businessDate;
   }).length;
+
+  const overdueComplaints = listOverdueCriticalComplaints(db, property.id);
+  for (const c of overdueComplaints) {
+    alerts.push({
+      code: 'CRITICAL_COMPLAINT_OVERDUE',
+      ruleId: 'R7',
+      severity: 'CRITICAL',
+      title: `Réclamation critique ${c.complaintNo} (> 4h)`,
+      message: `Client ${c.guestName} — ouverte depuis ${c.hoursOpen}h sans résolution.`,
+      roomId: c.roomId,
+      roomNumber: null,
+      exposureMinor: 0,
+      exposureDa: '0,00 DA',
+      exposureDaValue: 0,
+    });
+  }
 
   const textSummary = [
     `BRIEF MATINAL - ${property.name} (${businessDate})`,
