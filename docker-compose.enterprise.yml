@@ -1,0 +1,122 @@
+# HELYS Enterprise Stack (v2.0-A) — PostgreSQL 16 HA + Caddy TLS + Encrypted Backup
+# Distinct de docker-compose.prod.yml (édition Starter SQLite).
+# Aucun port 5432 exposé hors du réseau interne isolé.
+
+services:
+  helys-postgres:
+    image: postgres:16-alpine
+    container_name: helys-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-helys_enterprise}
+      POSTGRES_USER: ${POSTGRES_USER:-helys_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+      TZ: Africa/Algiers
+    volumes:
+      - helys_pg_data:/var/lib/postgresql/data
+      - ./infra/db/pg-migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - helys_pg_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-helys_app} -d ${POSTGRES_DB:-helys_enterprise}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  helys-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: helys-enterprise-app
+    restart: unless-stopped
+    depends_on:
+      helys-postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HELYS_DB_ENGINE: postgres
+      DATABASE_URL: postgresql://${POSTGRES_USER:-helys_app}:${POSTGRES_PASSWORD:-change_me_in_prod}@helys-postgres:5432/${POSTGRES_DB:-helys_enterprise}
+      HELYS_SESSION_SECRET: ${HELYS_SESSION_SECRET:-change_me_32_chars_minimum_secret}
+      HELYS_SYNC_NODE_SECRET: ${HELYS_SYNC_NODE_SECRET:-change_me_sync_secret}
+      HELYS_TRUST_PROXY: "true"
+      HELYS_COOKIE_SECURE: "true"
+      TZ: Africa/Algiers
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - helys_pg_internal
+      - helys_edge_net
+
+  helys-proxy:
+    image: caddy:2-alpine
+    container_name: helys-enterprise-proxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      HELYS_DOMAIN: ${HELYS_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_ent_data:/data
+      - caddy_ent_config:/config
+    depends_on:
+      helys-app:
+        condition: service_healthy
+    networks:
+      - helys_edge_net
+
+  helys-backup:
+    image: postgres:16-alpine
+    container_name: helys-enterprise-backup
+    restart: unless-stopped
+    depends_on:
+      helys-postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: helys-postgres
+      PGDATABASE: ${POSTGRES_DB:-helys_enterprise}
+      PGUSER: ${POSTGRES_USER:-helys_app}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-change_me_in_prod}
+      HELYS_BACKUP_PASSPHRASE: ${HELYS_BACKUP_PASSPHRASE:-change_me_backup_aes256}
+      TZ: Africa/Algiers
+    volumes:
+      - helys_pg_backups:/backups
+    networks:
+      - helys_pg_internal
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          TS=$$(date +%Y%m%d-%H%M%S)
+          OUT=/backups/helys-pg-$$TS.dump
+          pg_dump --format=custom --file=$$OUT || true
+          if [ -f "$$OUT" ]; then
+            sha256sum "$$OUT" > "$$OUT.sha256"
+            if command -v openssl >/dev/null 2>&1 && [ -n "$$HELYS_BACKUP_PASSPHRASE" ]; then
+              openssl enc -aes-256-cbc -pbkdf2 -salt -in "$$OUT" -out "$$OUT.enc" -pass env:HELYS_BACKUP_PASSPHRASE && rm -f "$$OUT"
+              sha256sum "$$OUT.enc" > "$$OUT.enc.sha256"
+            fi
+          fi
+          find /backups -name 'helys-pg-*' -mtime +30 -delete || true
+          sleep 86400
+        done
+
+volumes:
+  helys_pg_data:
+  helys_pg_backups:
+  caddy_ent_data:
+  caddy_ent_config:
+
+networks:
+  helys_pg_internal:
+    internal: true
+  helys_edge_net:
+    driver: bridge

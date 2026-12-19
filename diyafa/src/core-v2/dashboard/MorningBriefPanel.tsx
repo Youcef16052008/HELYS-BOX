@@ -59,8 +59,26 @@ export function MorningBriefPanel({ propertyId }: MorningBriefPanelProps) {
   }, [propertyId]);
 
   useEffect(() => {
-    void fetchBrief();
-  }, [fetchBrief]);
+    let active = true;
+    apiRequest<MorningBriefDto>(
+      `/morning-brief?propertyId=${encodeURIComponent(String(propertyId))}`
+    )
+      .then((data) => {
+        if (!active) return;
+        setBrief(data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Erreur chargement Brief du Matin.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [propertyId]);
 
   const sortedAlerts = useMemo(() => {
     if (!brief) return [] as MorningBriefAlertDto[];

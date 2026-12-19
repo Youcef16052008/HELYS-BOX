@@ -90,27 +90,33 @@ export function ReportsView({ bootstrap, onNotify }: ReportsViewProps) {
   const [trial, setTrial] = useState<TrialBalance | null>(null);
   const [statutory, setStatutory] = useState<StatutoryReport | null>(null);
 
-  useEffect(() => {
-    setReportDate(bootstrap.hotelState.currentBusinessDate);
-  }, [bootstrap.hotelState.currentBusinessDate]);
+  const businessDate = bootstrap.hotelState.currentBusinessDate;
+  const [prevBusinessDate, setPrevBusinessDate] = useState(businessDate);
+  if (businessDate !== prevBusinessDate) {
+    setPrevBusinessDate(businessDate);
+    setReportDate(businessDate);
+  }
 
   useEffect(() => {
-    async function loadReports() {
-      try {
-        const [f, t, s] = await Promise.all([
-          apiRequest<FlashReport>(`/reports/manager-flash?businessDate=${reportDate}`),
-          apiRequest<TrialBalance>(`/reports/trial-balance?businessDate=${reportDate}`),
-          apiRequest<StatutoryReport>(`/reports/statutory?businessDate=${reportDate}`),
-        ]);
+    let active = true;
+    Promise.all([
+      apiRequest<FlashReport>(`/reports/manager-flash?businessDate=${reportDate}`),
+      apiRequest<TrialBalance>(`/reports/trial-balance?businessDate=${reportDate}`),
+      apiRequest<StatutoryReport>(`/reports/statutory?businessDate=${reportDate}`),
+    ])
+      .then(([f, t, s]) => {
+        if (!active) return;
         setFlash(f);
         setTrial(t);
         setStatutory(s);
-      } catch (err) {
-        onNotify('err', err instanceof Error ? err.message : 'Erreur chargement rapports direction.');
-      }
-    }
-    void loadReports();
-  }, [reportDate, bootstrap.organization?.activePropertyId]);
+      })
+      .catch((err) => {
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur chargement rapports direction.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [reportDate, bootstrap.organization?.activePropertyId, onNotify]);
 
   return (
     <div className="space-y-6">

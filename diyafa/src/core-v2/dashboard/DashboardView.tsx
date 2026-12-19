@@ -40,20 +40,14 @@ export function DashboardView({
   const [selectedScope, setSelectedScope] = useState<'all' | number>(() =>
     isMulti ? 'all' : activePropertyId
   );
+  const effectiveScope: 'all' | number = isMulti ? selectedScope : activePropertyId;
   const morningBriefPropertyId =
-    selectedScope === 'all' ? activePropertyId : selectedScope;
+    effectiveScope === 'all' ? activePropertyId : effectiveScope;
   const [summary, setSummary] = useState<DashboardSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const copy = DASHBOARD_I18N[locale];
-
-  // Keep scope synchronized when switching between SINGLE and MULTI or changing active hotel
-  useEffect(() => {
-    if (!isMulti) {
-      setSelectedScope(activePropertyId);
-    }
-  }, [isMulti, activePropertyId]);
 
   // Housekeeping redirects straight to its dedicated view
   useEffect(() => {
@@ -67,7 +61,7 @@ export function DashboardView({
     setLoading(true);
     setError(null);
     try {
-      const propParam = isMulti ? String(selectedScope) : String(activePropertyId);
+      const propParam = isMulti ? String(effectiveScope) : String(activePropertyId);
       const data = await apiRequest<DashboardSummaryDto>(
         `/dashboard/summary?propertyId=${encodeURIComponent(propParam)}&period=${period}`
       );
@@ -77,11 +71,31 @@ export function DashboardView({
     } finally {
       setLoading(false);
     }
-  }, [userRole, isMulti, selectedScope, activePropertyId, period]);
+  }, [userRole, isMulti, effectiveScope, activePropertyId, period]);
 
   useEffect(() => {
-    void fetchSummary();
-  }, [fetchSummary]);
+    if (userRole === 'HOUSEKEEPING') return;
+    let active = true;
+    const propParam = isMulti ? String(effectiveScope) : String(activePropertyId);
+    apiRequest<DashboardSummaryDto>(
+      `/dashboard/summary?propertyId=${encodeURIComponent(propParam)}&period=${period}`
+    )
+      .then((data) => {
+        if (!active) return;
+        setSummary(data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Erreur chargement tableau de bord.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userRole, isMulti, effectiveScope, activePropertyId, period]);
 
   return (
     <div className="space-y-6" data-testid="dashboard-view">

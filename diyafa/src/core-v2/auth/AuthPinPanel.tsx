@@ -29,14 +29,12 @@ export function AuthPinPanel({
   onSuccess,
 }: AuthPinPanelProps) {
   const dict = AUTH_I18N[lang];
-  const [selectedOperator, setSelectedOperator] = useState(operators[0]?.username ?? 'reception');
+  const [selectedOperatorRaw, setSelectedOperator] = useState(operators[0]?.username ?? 'reception');
   const [pinValue, setPinValue] = useState('');
-
-  useEffect(() => {
-    if (operators.length && !operators.some((o) => o.username === selectedOperator)) {
-      setSelectedOperator(operators[0].username);
-    }
-  }, [operators, selectedOperator]);
+  const selectedOperator =
+    operators.length && !operators.some((o) => o.username === selectedOperatorRaw)
+      ? operators[0].username
+      : selectedOperatorRaw;
 
   const submitPin = useCallback(
     async (pinToSubmit: string) => {

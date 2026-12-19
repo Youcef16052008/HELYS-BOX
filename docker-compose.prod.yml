@@ -46,18 +46,20 @@ services:
       - helys_net
 
   helys-backup:
-    image: node:22-bookworm-slim
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: helys-backup
     restart: unless-stopped
     depends_on:
       - helys-app
     environment:
+      NODE_ENV: production
       HELYS_DB_PATH: /app/data/helys-core-v2.sqlite
       HELYS_BACKUP_DIR: /app/backups
       HELYS_BACKUP_PASSPHRASE: ${HELYS_BACKUP_PASSPHRASE:-}
     volumes:
-      - ./infra:/app/infra:ro
-      - helys_data:/app/data:ro
+      - helys_data:/app/data
       - helys_backups:/app/backups
     networks:
       - helys_net
@@ -65,7 +67,6 @@ services:
       - /bin/sh
       - -c
       - |
-        echo "0 4 * * * node --no-warnings /app/infra/db/backup-service.ts --db /app/data/helys-core-v2.sqlite --out /app/backups && find /app/backups -name 'helys-backup-*.sqlite*' -mtime +30 -delete" | crontab -
         while true; do
           sleep 86400
           node --no-warnings /app/infra/db/backup-service.ts --db /app/data/helys-core-v2.sqlite --out /app/backups || true

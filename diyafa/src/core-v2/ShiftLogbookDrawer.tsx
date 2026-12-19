@@ -58,8 +58,18 @@ export function ShiftLogbookDrawer({ rooms, canWrite, onNotify }: ShiftLogbookDr
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    apiRequest<LogbookPayload>('/operations/logbook')
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch(() => {
+        // Silencieux si non autorisé (ex. AUDITOR)
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

@@ -23,6 +23,13 @@ import { applyTranche2Migration } from './tranche2-migration.ts';
 import { applyV11SprintAMigration } from './v1-1-sprint-a-migration.ts';
 import { applyV11SprintBMigration } from './v1-1-sprint-b-migration.ts';
 import { applyV11SprintCMigration } from './v1-1-sprint-c-migration.ts';
+import { applyV12DirectBookingMigration } from './v1-2-direct-booking-migration.ts';
+import { applyV20HierarchyMigration } from './v2-0-hierarchy-migration.ts';
+import { applyV20SyncMigration } from './v2-0-sync-migration.ts';
+import { applyV20ChannelManagerMigration } from './v2-0-channel-manager-migration.ts';
+import { applyV20MiceSpaMigration } from './v2-0-mice-spa-migration.ts';
+import { applyV20PosEconomatMigration } from './v2-0-pos-economat-migration.ts';
+import { applyV20UsaliYieldMigration } from './v2-0-usali-yield-migration.ts';
 
 function todayAlgiersYmd(): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -158,6 +165,13 @@ export function bootstrapCoreV2Database(options?: BootstrapDbOptions): DatabaseS
   applyV11SprintAMigration(db);
   applyV11SprintBMigration(db);
   applyV11SprintCMigration(db);
+  applyV12DirectBookingMigration(db);
+  applyV20HierarchyMigration(db);
+  applyV20SyncMigration(db);
+  applyV20ChannelManagerMigration(db);
+  applyV20MiceSpaMigration(db);
+  applyV20PosEconomatMigration(db);
+  applyV20UsaliYieldMigration(db);
 
   const hotelRow = db.prepare(`SELECT id FROM hotel_state WHERE id = 1`).get();
   if (!hotelRow && options?.seedDemoData !== false) {

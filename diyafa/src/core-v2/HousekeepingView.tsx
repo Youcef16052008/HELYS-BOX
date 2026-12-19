@@ -57,8 +57,25 @@ export function HousekeepingView({
   }
 
   useEffect(() => {
-    void loadBoard();
-  }, [bdate, bootstrap.organization?.activePropertyId]);
+    let active = true;
+    Promise.all([
+      apiRequest<{ rooms: HkBoardRow[] }>('/housekeeping/board'),
+      apiRequest<{ blocks: RoomBlockRow[] }>('/room-blocks'),
+      apiRequest<{ discrepancies: HkDiscrepancyRow[] }>('/housekeeping/discrepancies'),
+    ])
+      .then(([boardRes, blocksRes, discRes]) => {
+        if (!active) return;
+        setRooms(boardRes.rooms);
+        setBlocks(blocksRes.blocks);
+        setDiscrepancies(discRes.discrepancies);
+      })
+      .catch((err) => {
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur chargement Housekeeping.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [bdate, bootstrap.organization?.activePropertyId, onNotify]);
 
   async function handleStatusChange(roomId: number, hkStatus: HkBoardRow['hkStatus']) {
     try {

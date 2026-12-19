@@ -77,9 +77,26 @@ export function FrontDeskView({
     }
   }
 
+  const searchQuery = search.trim();
+
   useEffect(() => {
-    void loadReservations();
-  }, [bootstrap.hotelState.currentBusinessDate, bootstrap.organization?.activePropertyId]);
+    let active = true;
+    apiRequest<{ reservations: ReservationItem[] }>(
+      `/inventory/reservations${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ''}`
+    )
+      .then((data) => {
+        if (active) setReservations(data.reservations);
+      })
+      .catch((err) => {
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur de chargement Front Desk.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bootstrap.hotelState.currentBusinessDate, bootstrap.organization?.activePropertyId, onNotify, searchQuery]);
 
   const bdate = bootstrap.hotelState.currentBusinessDate;
   const cleanVacantRooms = bootstrap.rooms.filter(

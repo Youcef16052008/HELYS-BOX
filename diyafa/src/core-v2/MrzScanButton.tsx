@@ -27,7 +27,7 @@ interface RawOcrIdentityResponse {
   };
 }
 
-export function extractMrzPrefillFields(payload: RawOcrIdentityResponse): MrzPrefillFields {
+function extractMrzPrefillFields(payload: RawOcrIdentityResponse): MrzPrefillFields {
   const f = payload?.result?.fields ?? {};
   const rawType = String(f.idType ?? '').trim().toLowerCase();
   let idDocType: '' | PoliceIdDocType = '';

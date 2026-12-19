@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { nowAlgiersIso } from '../../core/operations/fsm.ts';
 import type { PaymentMethod } from '../../core/operations/types.ts';
 import { hasColumn, hasTable, insertAuditLog, withTransaction } from '../inventory/db-tx.ts';
+import { neutralizeCsvFormula, parseCsvRecords } from './csv-import-service.ts';
 import { createReservation } from './reservation-service.ts';
 
 export type GroupType = 'FAMILY' | 'CORPORATE' | 'AGENCY' | 'EVENT';
@@ -283,33 +284,27 @@ export function importGroupRoomingCsv(
   }
 ) {
   const grp = getReservationGroupDetail(db, input.propertyId, input.groupId);
-  const lines = input.csv
-    .replace(/^\uFEFF/, '')
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-  if (lines.length < 2) {
+  const records = parseCsvRecords(input.csv);
+  if (records.length === 0) {
     throw new Error('INVALID_CSV: le fichier rooming list doit contenir un en-tete et au moins 1 ligne.');
   }
 
-  const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-  const idx = (name: string) => headers.indexOf(name);
   const seenDocs = new Set<string>();
 
   return withTransaction(db, () => {
     const imported: Array<{ reservationId: number; confirmationNo: string; guestName: string }> = [];
-    for (let i = 1; i < lines.length; i++) {
-      const cols = lines[i].split(',').map((c) => c.trim());
-      const lastName = cols[idx('last_name')] ?? '';
-      const firstName = cols[idx('first_name')] ?? '';
-      const docNo = (cols[idx('id_doc_number')] ?? '').toUpperCase();
-      const roomTypeCode = (cols[idx('room_type_code')] ?? '').toUpperCase();
-      const adults = Math.max(1, Number(cols[idx('adults')] || 1));
-      const children = Math.max(0, Number(cols[idx('children')] || 0));
-      const mealPlan = (cols[idx('meal_plan_code')] || 'RO').toUpperCase();
+    for (let i = 0; i < records.length; i++) {
+      const rec = records[i];
+      const lastName = neutralizeCsvFormula(rec.last_name ?? '');
+      const firstName = neutralizeCsvFormula(rec.first_name ?? '');
+      const docNo = neutralizeCsvFormula(rec.id_doc_number ?? '').toUpperCase();
+      const roomTypeCode = (rec.room_type_code ?? '').trim().toUpperCase();
+      const adults = Math.max(1, Number(rec.adults || 1));
+      const children = Math.max(0, Number(rec.children || 0));
+      const mealPlan = (rec.meal_plan_code || 'RO').trim().toUpperCase();
 
       if (!lastName || !roomTypeCode) {
-        throw new Error(`INVALID_CSV_ROW: ligne ${i + 1} incomplete (last_name et room_type_code requis).`);
+        throw new Error(`INVALID_CSV_ROW: ligne ${i + 2} incomplete (last_name et room_type_code requis).`);
       }
       if (docNo) {
         if (seenDocs.has(docNo)) {

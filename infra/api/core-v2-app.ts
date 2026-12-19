@@ -24,6 +24,14 @@ import { createPaymentLinksRouter } from './payment-links-router.ts';
 import { createComplaintsRouter } from './complaints-router.ts';
 import { createImportRouter } from './import-router.ts';
 import { createSandboxRouter } from './sandbox-router.ts';
+import { createSyncRouter } from './sync-router.ts';
+import { createHardwareAndChannelsRouter } from './hardware-and-channels-router.ts';
+import { createMiceRouter } from './mice-router.ts';
+import { createSpaRouter } from './spa-router.ts';
+import { createPosRouter } from './pos-router.ts';
+import { createEconomatRouter } from './economat-router.ts';
+import { createUsaliRouter } from './usali-router.ts';
+import { createYieldRouter } from './yield-router.ts';
 
 export interface CoreV2ApiOptions {
   readonly sessionSecret?: string;
@@ -71,6 +79,14 @@ export function createHelysApiBundle(db: DatabaseSync, options?: CoreV2ApiOption
   v2Router.use(createGroupRouter(db, signer));
   v2Router.use(createArRouter(db, signer));
   v2Router.use(createPaymentLinksRouter(db, signer));
+  v2Router.use(createSyncRouter(db, signer));
+  v2Router.use(createHardwareAndChannelsRouter(db, signer));
+  v2Router.use(createMiceRouter(db, signer));
+  v2Router.use(createSpaRouter(db, signer));
+  v2Router.use(createPosRouter(db, signer));
+  v2Router.use(createEconomatRouter(db, signer));
+  v2Router.use(createUsaliRouter(db, signer));
+  v2Router.use(createYieldRouter(db, signer));
   v2Router.use(createPoliceRouter(db, signer));
   v2Router.use(createLedgerRouter(db, { resolveActor }));
   v2Router.use(createNightAuditRouter(db, { resolveActor }));

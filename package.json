@@ -9,12 +9,13 @@
     "dev": "node scripts/dev.mjs",
     "start": "node scripts/start.mjs",
     "build": "vite build diyafa",
-    "lint": "oxlint -A react/set-state-in-effect -A react/immutability -A react/only-export-components -A react-hooks/exhaustive-deps core infra diyafa/src/core-v2",
+    "lint": "oxlint core infra diyafa/src/core-v2",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/test.mjs",
     "test:chaos": "bun --env-file=/dev/null test infra/e2e/pilot-chaos-drills.test.ts --timeout 15000",
     "doctor": "node -e \"const p=process.versions.node.split('.').map(Number);const ok=(p[0]>22||(p[0]===22&&p[1]>=18));if(!ok){console.error('Node 22.18+ requis (node:sqlite + type stripping)');process.exit(1)};console.log('Node',process.version,'OK - type stripping + node:sqlite disponibles')\"",
-    "backup": "node --no-warnings infra/db/backup-service.ts"
+    "backup": "node --no-warnings infra/db/backup-service.ts",
+    "db:migrate:pg": "node --no-warnings infra/db/migrate-pg.ts"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

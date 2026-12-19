@@ -180,13 +180,24 @@ export function getCompanyArStatement(
   asOfDate?: string
 ) {
   const refDate = asOfDate?.trim() || getCurrentBusinessDate(db, propertyId);
-  const comp = db
-    .prepare(
-      `SELECT id, last_name, tax_id,
-              ${hasColumn(db, 'profiles', 'payment_terms_days') ? 'COALESCE(payment_terms_days, 30)' : '30'} AS payment_terms_days
-       FROM profiles WHERE id = ?`
-    )
-    .get(companyProfileId) as
+  const hasProfProp = hasColumn(db, 'profiles', 'property_id');
+  const comp = (
+    hasProfProp
+      ? db
+          .prepare(
+            `SELECT id, last_name, tax_id,
+                    ${hasColumn(db, 'profiles', 'payment_terms_days') ? 'COALESCE(payment_terms_days, 30)' : '30'} AS payment_terms_days
+             FROM profiles WHERE id = ? AND property_id = ?`
+          )
+          .get(companyProfileId, propertyId)
+      : db
+          .prepare(
+            `SELECT id, last_name, tax_id,
+                    ${hasColumn(db, 'profiles', 'payment_terms_days') ? 'COALESCE(payment_terms_days, 30)' : '30'} AS payment_terms_days
+             FROM profiles WHERE id = ?`
+          )
+          .get(companyProfileId)
+  ) as
     | { id: number; last_name: string; tax_id: string | null; payment_terms_days: number }
     | undefined;
   if (!comp) throw new Error(`PROFILE_NOT_FOUND: societe #${companyProfileId} introuvable.`);

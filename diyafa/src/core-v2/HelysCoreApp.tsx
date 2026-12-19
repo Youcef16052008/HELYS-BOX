@@ -141,15 +141,28 @@ export function HelysCoreApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [user, onboarding?.pending]);
 
+  const authedReady = Boolean(user && !onboarding?.pending);
+  const [prevAuthedReady, setPrevAuthedReady] = useState(authedReady);
+  if (authedReady !== prevAuthedReady) {
+    setPrevAuthedReady(authedReady);
+    if (!authedReady) {
+      setBootstrap(null);
+    } else if (user) {
+      setActiveTab((curr) => resolveAllowedTab(user.role, curr));
+    }
+  }
+
   // Load operational bootstrap when authenticated
   useEffect(() => {
-    if (!user || onboarding?.pending) {
-      setBootstrap(null);
-      return;
-    }
-    setActiveTab((curr) => resolveAllowedTab(user.role, curr));
-    void loadBootstrap();
-  }, [user, onboarding?.pending, loadBootstrap]);
+    if (!authedReady) return;
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) void loadBootstrap();
+    });
+    return () => {
+      active = false;
+    };
+  }, [authedReady, loadBootstrap]);
 
   const handleUpdatePreferences = useCallback(
     async (patch: Partial<UiPreferences>) => {

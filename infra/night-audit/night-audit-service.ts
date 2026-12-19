@@ -1,13 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { addDaysYmd } from '../../core/inventory/availability-and-pricing.ts';
-import { computeDailyHotelKpis, computeNightAuditHash } from '../../core/night-audit/calculations.ts';
+import { computeDailyHotelKpis } from '../../core/night-audit/calculations.ts';
 import type { NightAuditRunRecord, NightAuditSummary } from '../../core/night-audit/types.ts';
 import { nowAlgiersIso } from '../../core/operations/fsm.ts';
 import {
   getCurrentBusinessDate,
   getPropertyFiscalContext,
   hasColumn,
-  hasTable,
   insertAuditLog,
   withTransaction,
 } from '../inventory/db-tx.ts';
@@ -17,8 +16,14 @@ import {
   postInHouseRoomNights,
   processPendingNoShows,
 } from './night-audit-postings.ts';
+import { computeCashierArVarianceMinor } from './night-audit-reconciliation.ts';
+import {
+  computeImbalanceCentimes,
+  loadLastLedgerAnchor,
+  sealNightAuditRunAndAdvanceDate,
+} from './night-audit-seal.ts';
+import type { NightAuditRevenueBreakdown } from './night-audit-seal.ts';
 import { getNightAuditPrecheck, resolveSystemTxCodes } from './precheck-and-chain.ts';
-import { appendFiscalZSeal } from './fiscal-z-service.ts';
 import { maybeCreateAutoBackupAfterNightAudit } from '../db/backup-service.ts';
 import type { WalSafeBackupResult } from '../db/backup-service.ts';
 
@@ -198,7 +203,7 @@ export function runAtomicNightAudit(
           .run(businessDate);
     const stayoversMarkedDirtyCount = Number(stayoverResult.changes);
 
-    // 6. Compute daily KPIs and ledger chain anchor scoped by property
+    // 6. Compute daily KPIs, reconciliation variance & ledger chain anchor
     const totalActiveRooms = (
       (hasRmProp
         ? db.prepare(`SELECT COUNT(*) AS cnt FROM rooms WHERE property_id = ? AND is_active = 1`).get(propertyId)
@@ -302,7 +307,7 @@ export function runAtomicNightAudit(
                WHERE le.business_date = ?`
             )
             .get(roomTx.id, roomTx.id, businessDate)
-    ) as { room_rev: number; other_rev: number; tourist_tax: number; payments: number; tax_other: number; net_day: number };
+    ) as unknown as NightAuditRevenueBreakdown;
 
     const kpis = computeDailyHotelKpis({
       totalActiveRooms,
@@ -315,68 +320,9 @@ export function runAtomicNightAudit(
       stayCount: stayTotals.stay_count,
     });
 
-    // Contrôle de réconciliation réel (l'ancienne formule était tautologique :
-    // closing - opening - net_day = 0 et totalRevenue - (room+other) = 0 par
-    // construction, donc le contrôle affichait toujours 0).
-    // (a) résidu de classification du journal, (b) écart de tiroir-caisse entre
-    // le drop attendu et les mouvements d'encaissement réellement postés.
-    const cashierVarianceMinor = (() => {
-      if (!hasCsProp) return 0;
-      const hasArTable = hasTable(db, 'ar_settlements');
-      const hasArCsCol = hasArTable && hasColumn(db, 'ar_settlements', 'cashier_session_id');
-      const arCashSql = hasArCsCol
-        ? `COALESCE((
-             SELECT SUM(s.amount_minor + COALESCE(s.stamp_duty_minor, 0))
-             FROM ar_settlements s
-             WHERE s.cashier_session_id = cs.id AND s.payment_method = 'CASH'
-           ), 0)`
-        : '0';
-      const rows = db
-        .prepare(
-          `SELECT cs.id, cs.opening_float_minor, cs.expected_drop_minor, cs.status,
-                  COALESCE(SUM(CASE WHEN UPPER(tc.code) = 'CASH' AND le.entry_type IN ('PAYMENT','DEPOSIT','REFUND','VOID') THEN -le.amount_minor ELSE 0 END), 0) AS ledger_cash_minor,
-                  ${arCashSql} AS ar_cash_minor
-           FROM cashier_sessions cs
-           LEFT JOIN ledger_entries le ON le.cashier_session_id = cs.id
-           LEFT JOIN transaction_codes tc ON tc.id = le.transaction_code_id
-           WHERE cs.property_id = ?
-           GROUP BY cs.id`
-        )
-        .all(propertyId) as Array<{
-          id: number;
-          opening_float_minor: number;
-          expected_drop_minor: number;
-          status: string;
-          ledger_cash_minor: number;
-          ar_cash_minor: number;
-        }>;
-      let variance = 0;
-      for (const row of rows) {
-        variance +=
-          row.expected_drop_minor -
-          (row.opening_float_minor + row.ledger_cash_minor + row.ar_cash_minor);
-      }
-      return variance;
-    })();
-
-    const recognizedMinor =
-      revRows.room_rev +
-      revRows.other_rev +
-      revRows.tourist_tax +
-      revRows.tax_other -
-      revRows.payments;
-    const unclassifiedMinor = revRows.net_day - recognizedMinor;
-    const imbalanceCentimes = unclassifiedMinor + cashierVarianceMinor;
-
-    const lastLedger = (
-      hasLeProp
-        ? db
-            .prepare(`SELECT chain_seq, entry_hash FROM ledger_entries WHERE property_id = ? AND chain_seq IS NOT NULL ORDER BY chain_seq DESC LIMIT 1`)
-            .get(propertyId)
-        : db
-            .prepare(`SELECT chain_seq, entry_hash FROM ledger_entries WHERE chain_seq IS NOT NULL ORDER BY chain_seq DESC LIMIT 1`)
-            .get()
-    ) as { chain_seq: number; entry_hash: string } | undefined;
+    const cashierVarianceMinor = computeCashierArVarianceMinor(db, propertyId, hasCsProp);
+    const imbalanceCentimes = computeImbalanceCentimes(revRows, cashierVarianceMinor);
+    const anchor = loadLastLedgerAnchor(db, propertyId, hasLeProp);
 
     const summary: NightAuditSummary = {
       businessDate,
@@ -397,98 +343,22 @@ export function runAtomicNightAudit(
       stayoversMarkedDirtyCount,
       kpis,
       imbalanceCentimes,
-      ledgerLastChainSeq: lastLedger ? lastLedger.chain_seq : 0,
-      ledgerLastHash: lastLedger ? lastLedger.entry_hash : null,
+      ledgerLastChainSeq: anchor.chainSeq,
+      ledgerLastHash: anchor.entryHash,
     };
 
-    const summaryJson = JSON.stringify(summary);
-    const auditHash = computeNightAuditHash({
-      businessDate,
-      prevHash,
-      ranByUserId: input.actorUserId,
-      summaryJson,
-      ledgerLastChainSeq: summary.ledgerLastChainSeq,
-      ledgerLastHash: summary.ledgerLastHash,
-    });
-
-    // 7. Seal night_audit_runs & advance business_date irreversibly
-    db.prepare(
-      `UPDATE night_audit_runs
-       SET status = 'COMPLETED', summary_json = ?, audit_hash = ?, completed_at = ?
-       WHERE id = ?`
-    ).run(summaryJson, auditHash, completedAt, runId);
-
-    // 7b. Scellé fiscal Z perpétuel (ID-119) dans la même transaction atomique
-    appendFiscalZSeal(db, {
+    return sealNightAuditRunAndAdvanceDate(db, {
       propertyId,
+      runId,
       businessDate,
-      nightAuditRunId: runId,
+      nextBusinessDate,
+      completedAt,
+      actorUserId: input.actorUserId,
+      prevHash,
+      summary,
+      autoClosedCashiersCount: autoClosedCashierIds.length,
       now: input.now,
     });
-
-    if (hasTable(db, 'properties')) {
-      db.prepare(`UPDATE properties SET current_business_date = ? WHERE id = ?`).run(
-        nextBusinessDate,
-        propertyId
-      );
-    }
-    const hsCols = (
-      db.prepare(`PRAGMA table_info(hotel_state)`).all() as Array<{ name: string }>
-    ).map((c) => c.name);
-    const hsRow = hsCols.includes('active_property_id')
-      ? (db
-          .prepare(`SELECT current_business_date, active_property_id FROM hotel_state WHERE id = 1`)
-          .get() as { current_business_date: string; active_property_id: number | null } | undefined)
-      : (db
-          .prepare(`SELECT current_business_date FROM hotel_state WHERE id = 1`)
-          .get() as { current_business_date: string; active_property_id?: number | null } | undefined);
-
-    const shouldSyncHotelState =
-      hsRow &&
-      hsRow.current_business_date === businessDate &&
-      (propertyId === 1 || hsRow.active_property_id === propertyId);
-
-    if (shouldSyncHotelState) {
-      db.prepare(
-        `UPDATE hotel_state
-         SET current_business_date = ?, updated_at = datetime('now')
-         WHERE id = 1`
-      ).run(nextBusinessDate);
-    }
-
-    const saved = db.prepare(`SELECT started_at FROM night_audit_runs WHERE id = ?`).get(runId) as {
-      started_at: string;
-    };
-
-    insertAuditLog(db, {
-      propertyId,
-      entityType: 'night_audit_runs',
-      entityId: runId,
-      action: 'NIGHT_AUDIT_COMPLETED',
-      userId: input.actorUserId,
-      payload: {
-        propertyId,
-        businessDate,
-        nextBusinessDate,
-        auditHash,
-        roomNightsPostedCount: roomPost.roomNightsPostedCount,
-        fixedChargesPostedCount: fixedPost.fixedChargesPostedCount,
-        noShowsMarkedCount: noShowResult.noShowReservationIds.length,
-        autoClosedCashiersCount: autoClosedCashierIds.length,
-      },
-    });
-
-    return {
-      id: runId,
-      businessDate,
-      status: 'COMPLETED',
-      ranByUserId: input.actorUserId,
-      summary,
-      prevHash,
-      auditHash,
-      startedAt: saved.started_at,
-      completedAt,
-    };
   });
 
   let autoBackup: WalSafeBackupResult | null = null;
@@ -496,9 +366,6 @@ export function runAtomicNightAudit(
   try {
     autoBackup = maybeCreateAutoBackupAfterNightAudit(db);
   } catch (err) {
-    // L'audit est deja commite et scelle. On ne doit pas faire échouer l'operation
-    // comme si elle avait echoue : on expose explicitement l'échec de backup et on
-    // l'audit/logue, pour que la reprise et le statut soient non ambigus.
     backupError = err instanceof Error ? err.message : String(err);
     insertManagerNotification(db, {
       propertyId,

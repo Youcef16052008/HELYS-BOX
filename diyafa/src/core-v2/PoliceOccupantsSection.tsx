@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Trash2, UserPlus, Users } from 'lucide-react';
 import { apiRequest } from './api';
 import { MrzScanButton } from './MrzScanButton';
@@ -50,20 +50,19 @@ export function PoliceOccupantsSection({
     idDocNumber: '',
   });
 
-  const load = useCallback(async () => {
-    try {
-      const res = await apiRequest<{ occupants: OccupantItem[] }>(
-        `/police/reservations/${reservationId}/occupants`
-      );
-      setOccupants(res.occupants);
-    } catch {
-      // Silencieux si non autorisé
-    }
-  }, [reservationId]);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    apiRequest<{ occupants: OccupantItem[] }>(`/police/reservations/${reservationId}/occupants`)
+      .then((res) => {
+        if (active) setOccupants(res.occupants);
+      })
+      .catch(() => {
+        // Silencieux si non autorisé
+      });
+    return () => {
+      active = false;
+    };
+  }, [reservationId]);
 
   function handleMrz(fields: MrzPrefillFields) {
     setForm((prev) => ({

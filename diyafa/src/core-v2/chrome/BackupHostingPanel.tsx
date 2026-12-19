@@ -46,7 +46,22 @@ export function BackupHostingPanel() {
   }
 
   useEffect(() => {
-    void loadBackups();
+    let active = true;
+    Promise.all([
+      apiRequest<BackupsResponse>('/system/backups'),
+      apiRequest<SystemStatusResponse>('/system/status').catch(() => null),
+    ])
+      .then(([res, st]) => {
+        if (!active) return;
+        setData(res);
+        setSysStatus(st);
+      })
+      .catch(() => {
+        if (active) setData(null);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleCreateBackup() {

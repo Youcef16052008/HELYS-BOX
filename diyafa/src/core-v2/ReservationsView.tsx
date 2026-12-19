@@ -86,11 +86,34 @@ export function ReservationsView({
     }
   }
 
-  useEffect(() => {
+  const [prevBdate, setPrevBdate] = useState(bdate);
+  if (bdate !== prevBdate) {
+    setPrevBdate(bdate);
     setArrivalDate(bdate);
     setDepartureDate(addDaysIso(bdate, 2));
-    void loadData();
-  }, [bdate, bootstrap.organization?.activePropertyId]);
+  }
+
+  useEffect(() => {
+    let active = true;
+    const endDate = addDaysIso(bdate, 4);
+    Promise.all([
+      apiRequest<{ availability: AvailabilityRow[] }>(
+        `/inventory/availability?startDate=${bdate}&endDate=${endDate}`
+      ),
+      apiRequest<{ reservations: ReservationRow[] }>('/inventory/reservations'),
+    ])
+      .then(([avail, resv]) => {
+        if (!active) return;
+        setAvailability(avail.availability);
+        setReservations(resv.reservations);
+      })
+      .catch((err) => {
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur chargement disponibilités.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [bdate, bootstrap.organization?.activePropertyId, onNotify]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();

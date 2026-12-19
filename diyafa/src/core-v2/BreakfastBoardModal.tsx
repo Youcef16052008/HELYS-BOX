@@ -36,8 +36,21 @@ export function BreakfastBoardModal({ onClose, onNotify }: BreakfastBoardModalPr
   }, [onNotify]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    apiRequest<{ businessDate: string; rows: BreakfastRow[] }>('/operations/breakfast-board')
+      .then((res) => {
+        if (!active) return;
+        setBusinessDate(res.businessDate);
+        setRows(res.rows);
+      })
+      .catch((err) => {
+        if (!active) return;
+        onNotify('err', err instanceof Error ? err.message : 'Erreur chargement pointage petit-déjeuner.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [onNotify]);
 
   async function handleCheckIn(row: BreakfastRow) {
     setBusyId(row.reservationId);

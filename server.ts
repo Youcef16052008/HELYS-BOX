@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bootstrapRuntimeDatabase, resolveRuntimeSessionSecret } from './infra/db/dev-runtime.ts';
 import { createHelysApiBundle } from './infra/api/core-v2-app.ts';
 import { createOcrRouter } from './infra/api/ocr-router.ts';
+import { createPublicBookingRouter } from './infra/api/public-booking-router.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,6 +47,9 @@ async function createAppServer() {
   // OCR: limite 6mb + verification magic bytes dans ocr-router
   app.use('/api/ocr', express.json({ limit: '6mb' }));
   app.use('/api/ocr', createOcrRouter(signer));
+
+  // API publique moteur de reservation direct .dz + webhooks paiement (rate-limited)
+  app.use('/api/public', express.json({ limit: '512kb' }), createPublicBookingRouter(coreDb));
 
   // API metier: limite stricte 1mb
   app.use('/api/v2', express.json({ limit: '1mb' }), v2Router);

@@ -219,7 +219,7 @@ export function createNightAuditRouter(db: DatabaseSync, options: NightAuditRout
   });
 
   // 2b. Scellé fiscal Z perpétuel & Attestation Caisse 2027 PDF (ID-119)
-  router.get('/night-audit/z-seals', requireRoles(...AUDIT_READ), (req: AuthedRequest, res: Response) => {
+  router.get('/night-audit/z-seals', requireRoles(...REPORTS_READ), (req: AuthedRequest, res: Response) => {
     try {
       const propertyId = resolveReqProp(req, 'query');
       const limit = req.query.limit !== undefined ? Number(req.query.limit) : 60;

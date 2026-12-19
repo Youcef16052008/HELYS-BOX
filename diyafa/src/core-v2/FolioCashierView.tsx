@@ -111,13 +111,45 @@ export function FolioCashierView({
     }
   }
 
-  useEffect(() => {
+  const [prevInitialResId, setPrevInitialResId] = useState(initialReservationId);
+  if (initialReservationId !== prevInitialResId) {
+    setPrevInitialResId(initialReservationId);
     if (initialReservationId) setSelectedResId(initialReservationId);
-  }, [initialReservationId]);
+  }
 
   useEffect(() => {
-    void loadCashierAndOptions();
-  }, [selectedResId, bootstrap.hotelState.currentBusinessDate, bootstrap.organization?.activePropertyId]);
+    let active = true;
+    Promise.all([
+      apiRequest<{ reservations: FolioOption[] }>('/inventory/reservations'),
+      apiRequest<{ session: CashierSession | null }>('/cashier/current'),
+      apiRequest<{ payments: RecentPayment[] }>('/cashier/recent-payments'),
+      apiRequest<{ shifts: CashierSession[] }>('/shifts'),
+    ])
+      .then(async ([resv, cs, rec, sh]) => {
+        if (!active) return;
+        const eligible = resv.reservations.filter(
+          (r) => r.status === 'CONFIRMED' || r.status === 'CHECKED_IN' || r.status === 'CHECKED_OUT'
+        );
+        setOptions(eligible);
+        setCashier(cs.session);
+        setRecentPayments(rec.payments);
+        setRecentShifts(sh.shifts);
+        const targetId = selectedResId ?? initialReservationId ?? eligible[0]?.id ?? null;
+        setSelectedResId(targetId);
+        if (targetId) {
+          const f = await apiRequest<FolioSummary>(`/folios/${targetId}`);
+          if (active) setFolio(f);
+        } else {
+          setFolio(null);
+        }
+      })
+      .catch((err) => {
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur chargement folio/caisse.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedResId, initialReservationId, bootstrap.hotelState.currentBusinessDate, bootstrap.organization?.activePropertyId, onNotify]);
 
   const selectedOption = options.find((o) => o.id === selectedResId) ?? null;
 

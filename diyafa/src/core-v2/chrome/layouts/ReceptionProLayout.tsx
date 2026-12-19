@@ -43,20 +43,23 @@ export function ReceptionProLayout(props: ShellLayoutProps) {
     };
   }, []);
 
+  const { onSelectTab, user } = props;
+  const userRole = user.role;
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey) return;
       if (!/^[1-7]$/.test(e.key)) return;
       if (!e.altKey && isTypingTarget(e.target)) return;
-      const targetTab = getTabForShortcutDigit(props.user.role, Number(e.key));
+      const targetTab = getTabForShortcutDigit(userRole, Number(e.key));
       if (targetTab) {
         e.preventDefault();
-        props.onSelectTab(targetTab);
+        onSelectTab(targetTab);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [props.onSelectTab, props.user.role]);
+  }, [onSelectTab, userRole]);
 
   const shiftLabel = props.cashierShift
     ? `${dict.topbar.cashierOpen} #${props.cashierShift.id}`

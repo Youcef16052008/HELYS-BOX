@@ -9,6 +9,12 @@ import {
   listPaymentLinksForReservation,
 } from '../payments/payment-orchestrator.ts';
 import type { PaymentLinkProvider } from '../payments/payment-orchestrator.ts';
+import {
+  listOnlinePaymentReconciliation,
+  reconcilePendingPayments,
+} from '../payments/payment-reconciler.ts';
+import type { ProviderStatusChecker } from '../payments/payment-reconciler.ts';
+import { verifyBookingVoucherQr } from '../../core/pdf/booking-voucher-pdf.ts';
 import { createAuthMiddleware, sendApiError } from './session-auth.ts';
 import type { AuthedRequest, SessionSigner } from './session-auth.ts';
 
@@ -27,7 +33,11 @@ function mapPayError(res: Response, err: unknown): void {
   sendApiError(res, err);
 }
 
-export function createPaymentLinksRouter(db: DatabaseSync, signer: SessionSigner): Router {
+export function createPaymentLinksRouter(
+  db: DatabaseSync,
+  signer: SessionSigner,
+  options?: { readonly statusCheckers?: Readonly<Record<string, ProviderStatusChecker>>; readonly qrSecret?: string }
+): Router {
   const router = Router();
   const { requireAuth, requireRoles } = createAuthMiddleware(signer, db);
 
@@ -89,6 +99,59 @@ export function createPaymentLinksRouter(db: DatabaseSync, signer: SessionSigner
       mapPayError(res, err);
     }
   });
+
+  router.get(
+    '/payments/reconciliation',
+    requireAuth,
+    requireRoles('ADMIN', 'MANAGER', 'AUDITOR'),
+    (req: AuthedRequest, res: Response) => {
+      try {
+        const propertyId = resolveReqProp(req);
+        res.json(listOnlinePaymentReconciliation(db, propertyId));
+      } catch (err) {
+        mapPayError(res, err);
+      }
+    }
+  );
+
+  router.post(
+    '/payments/reconcile-pending',
+    requireAuth,
+    requireRoles('ADMIN', 'MANAGER'),
+    async (req: AuthedRequest, res: Response) => {
+      try {
+        const propertyId = resolveReqProp(req);
+        const result = await reconcilePendingPayments(db, {
+          propertyId,
+          checkers: options?.statusCheckers ?? {},
+          actorUserId: req.actor!.userId,
+        });
+        res.json(result);
+      } catch (err) {
+        mapPayError(res, err);
+      }
+    }
+  );
+
+  router.post(
+    '/operations/vouchers/verify-qr',
+    requireAuth,
+    requireRoles(...PAY_ROLES, 'AUDITOR'),
+    (req: AuthedRequest, res: Response) => {
+      const qrPayload = String((req.body as { qrPayload?: unknown } | undefined)?.qrPayload ?? '');
+      const secret =
+        options?.qrSecret ??
+        process.env.HELYS_VOUCHER_QR_SECRET ??
+        process.env.HELYS_SESSION_SECRET ??
+        'helys-local-v1-2-secret';
+      const verified = verifyBookingVoucherQr(qrPayload, secret);
+      if (!verified.valid) {
+        res.status(401).json({ valid: false, error: 'INVALID_QR_SIGNATURE' });
+        return;
+      }
+      res.json(verified);
+    }
+  );
 
   return router;
 }

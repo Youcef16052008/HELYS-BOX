@@ -44,8 +44,18 @@ export function PaymentLinkModal({
   }, [reservationId]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    apiRequest<{ links: PaymentLinkItem[] }>(`/payments/links/${reservationId}`)
+      .then((res) => {
+        if (active) setLinks(res.links);
+      })
+      .catch(() => {
+        // Silencieux
+      });
+    return () => {
+      active = false;
+    };
+  }, [reservationId]);
 
   async function handleCreate() {
     setBusy(true);

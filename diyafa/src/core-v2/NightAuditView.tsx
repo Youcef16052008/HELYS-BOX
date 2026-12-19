@@ -89,8 +89,25 @@ export function NightAuditView({ user, bootstrap, onRefresh, onNotify }: NightAu
   }
 
   useEffect(() => {
-    void loadAuditState();
-  }, [bootstrap.hotelState.currentBusinessDate, allowOverdue, bootstrap.organization?.activePropertyId]);
+    let active = true;
+    Promise.all([
+      apiRequest<PrecheckReport>(`/night-audit/precheck?allowOverdueDepartures=${allowOverdue}`),
+      apiRequest<{ runs: NightAuditRun[] }>('/night-audit/runs'),
+      apiRequest<ChainVerification>('/night-audit/chain/verify'),
+    ])
+      .then(([pre, hist, verify]) => {
+        if (!active) return;
+        setPrecheck(pre);
+        setRuns(hist.runs);
+        setChain(verify);
+      })
+      .catch((err) => {
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur chargement Night Audit.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [bootstrap.hotelState.currentBusinessDate, allowOverdue, bootstrap.organization?.activePropertyId, onNotify]);
 
   async function handleRunAudit() {
     setRunning(true);

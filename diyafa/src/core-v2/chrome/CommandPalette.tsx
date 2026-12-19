@@ -116,10 +116,17 @@ export function CommandPalette({
     );
   }, [entries, query]);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery('');
+      setActiveIdx(0);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setQuery('');
-    setActiveIdx(0);
     const t = window.setTimeout(() => inputRef.current?.focus(), 30);
     return () => window.clearTimeout(t);
   }, [open]);

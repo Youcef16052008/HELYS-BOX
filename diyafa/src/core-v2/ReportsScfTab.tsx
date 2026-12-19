@@ -31,10 +31,12 @@ export function ReportsScfTab({ reportDate, currencyCode, onNotify }: ReportsScf
   const [endDate, setEndDate] = useState(reportDate);
   const [data, setData] = useState<ScfG50Response | null>(null);
 
-  useEffect(() => {
+  const [prevReportDate, setPrevReportDate] = useState(reportDate);
+  if (reportDate !== prevReportDate) {
+    setPrevReportDate(reportDate);
     setStartDate(`${reportDate.slice(0, 7)}-01`);
     setEndDate(reportDate);
-  }, [reportDate]);
+  }
 
   useEffect(() => {
     let active = true;
@@ -43,12 +45,12 @@ export function ReportsScfTab({ reportDate, currencyCode, onNotify }: ReportsScf
         if (active) setData(res);
       })
       .catch((err) => {
-        onNotify('err', err instanceof Error ? err.message : 'Erreur chargement G50 / SCF.');
+        if (active) onNotify('err', err instanceof Error ? err.message : 'Erreur chargement G50 / SCF.');
       });
     return () => {
       active = false;
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, onNotify]);
 
   return (
     <section

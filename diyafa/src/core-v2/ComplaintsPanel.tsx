@@ -41,8 +41,20 @@ export function ComplaintsPanel({ businessDate, onNotify }: ComplaintsPanelProps
   }, [month, onNotify]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    apiRequest<{ complaints: ComplaintItem[] }>(`/operations/complaints?month=${month}`)
+      .then((res) => {
+        if (!active) return;
+        setItems(res.complaints);
+      })
+      .catch((err) => {
+        if (!active) return;
+        onNotify('err', err instanceof Error ? err.message : 'Erreur chargement réclamations.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [month, onNotify]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();

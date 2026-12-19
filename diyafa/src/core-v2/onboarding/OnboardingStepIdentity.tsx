@@ -2,6 +2,7 @@ import { Building2, Check, Plus, Star, Trash2 } from 'lucide-react';
 import type { HotelDraft, PropertyTypeKey } from './onboardingDraft';
 import { ALGERIA_WILAYAS_LIST, TOURIST_TAX_DA_BY_STARS } from './onboardingI18n';
 import type { OnboardingCopy } from './onboardingI18n';
+import { ONB_INPUT_CLASS, onbFieldStyle } from './onboardingStyles';
 
 const PROPERTY_TYPE_KEYS: readonly PropertyTypeKey[] = [
   'URBAN_BUSINESS',
@@ -10,16 +11,6 @@ const PROPERTY_TYPE_KEYS: readonly PropertyTypeKey[] = [
   'APARTHOTEL',
   'RESIDENCE',
 ];
-
-export const ONB_INPUT_CLASS = 'w-full h-10 px-3 rounded-lg text-sm outline-none transition-colors';
-
-export function onbFieldStyle(): React.CSSProperties {
-  return {
-    background: 'var(--hc-bg-surface-2)',
-    border: '1px solid var(--hc-border-strong)',
-    color: 'var(--hc-text-1)',
-  };
-}
 
 export function MultiHotelTabs({
   mode,

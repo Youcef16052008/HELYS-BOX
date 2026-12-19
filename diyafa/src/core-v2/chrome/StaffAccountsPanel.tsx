@@ -215,8 +215,24 @@ export function StaffAccountsPanel({ locale, userRole, currentUserId }: StaffAcc
 
   useEffect(() => {
     if (!canManage) return;
-    void load();
-  }, [canManage, load]);
+    let active = true;
+    apiRequest<StaffListResponse>('/staff')
+      .then((data) => {
+        if (!active) return;
+        setStaff(data.staff);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof ApiError ? err.message : 'Impossible de charger les comptes.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canManage]);
 
   if (!canManage) return null;
 

@@ -206,7 +206,12 @@ export function addReservationOccupant(
 
     let profileId = input.profileId;
     if (profileId !== undefined) {
-      const p = db.prepare(`SELECT id FROM profiles WHERE id = ?`).get(profileId);
+      const hasProfProp = hasColumn(db, 'profiles', 'property_id');
+      const p = hasProfProp
+        ? db
+            .prepare(`SELECT id FROM profiles WHERE id = ? AND property_id = ?`)
+            .get(profileId, input.propertyId)
+        : db.prepare(`SELECT id FROM profiles WHERE id = ?`).get(profileId);
       if (!p) throw new Error(`PROFILE_NOT_FOUND: profil #${profileId} introuvable.`);
     } else {
       const lastName = (input.lastName ?? '').trim();

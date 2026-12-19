@@ -35,10 +35,18 @@ export function resolveSandboxDbPath(): string {
       'SANDBOX_FORBIDDEN_IN_PROD: definir HELYS_ALLOW_SANDBOX_IN_PROD=true pour autoriser le mode Sandbox en production.'
     );
   }
+  const normalizeForCompare = (p: string): string => {
+    const abs = resolve(p);
+    return process.platform === 'win32' ? abs.toLowerCase() : abs;
+  };
   const envPath = process.env.HELYS_DB_PATH?.trim();
   if (envPath && envPath !== ':memory:') {
     const resolved = resolve(envPath);
-    if (resolved === DEFAULT_PROD_DB_PATH) {
+    const normResolved = normalizeForCompare(resolved);
+    const normDefaultProd = normalizeForCompare(DEFAULT_PROD_DB_PATH);
+    const customProd = process.env.HELYS_PROD_DB_PATH?.trim();
+    const normCustomProd = customProd ? normalizeForCompare(customProd) : null;
+    if (normResolved === normDefaultProd || (normCustomProd !== null && normResolved === normCustomProd)) {
       throw new Error(
         'SANDBOX_PROD_COLLISION: HELYS_DB_PATH ne peut pas pointer vers la base de production en mode Sandbox.'
       );

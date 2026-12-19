@@ -2,7 +2,8 @@ import { AlertTriangle, Check, Plus, Trash2 } from 'lucide-react';
 import { computeHotelStudioPreview } from './onboardingDraft';
 import type { HotelDraft, OnboardingServiceKey } from './onboardingDraft';
 import type { OnboardingCopy } from './onboardingI18n';
-import { MultiHotelTabs, ONB_INPUT_CLASS, onbFieldStyle } from './OnboardingStepIdentity';
+import { MultiHotelTabs } from './OnboardingStepIdentity';
+import { ONB_INPUT_CLASS, onbFieldStyle } from './onboardingStyles';
 
 const SERVICE_KEYS: readonly OnboardingServiceKey[] = [
   'breakfast',

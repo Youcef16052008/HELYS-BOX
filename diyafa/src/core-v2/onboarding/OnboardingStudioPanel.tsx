@@ -40,21 +40,22 @@ export function OnboardingStudioPanel({
   // SVG Donut calculation (circumference r=44 => 2*pi*44 = 276.46)
   const radius = 44;
   const circ = 2 * Math.PI * radius;
-  let runningOffset = 0;
-  const donutSegments = preview.byCategory
-    .filter((c) => c.count > 0)
-    .map((c, idx) => {
-      const ratio = preview.totalRooms > 0 ? c.count / preview.totalRooms : 0;
-      const dash = ratio * circ;
-      const seg = {
-        ...c,
-        color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
-        dash,
-        offset: -runningOffset,
-      };
-      runningOffset += dash;
-      return seg;
+  const activeCategories = preview.byCategory.filter((c) => c.count > 0);
+  const donutSegments = activeCategories.reduce<
+    Array<(typeof activeCategories)[number] & { color: string; dash: number; offset: number }>
+  >((acc, c, idx) => {
+    const ratio = preview.totalRooms > 0 ? c.count / preview.totalRooms : 0;
+    const dash = ratio * circ;
+    const prev = acc[acc.length - 1];
+    const offset = prev ? prev.offset - prev.dash : 0;
+    acc.push({
+      ...c,
+      color: DONUT_PALETTE[idx % DONUT_PALETTE.length],
+      dash,
+      offset,
     });
+    return acc;
+  }, []);
 
   // Projection curve across 40%..95% occupancy (6 anchor points)
   const curveAnchors = [40, 50, 60, 70, 80, 95];

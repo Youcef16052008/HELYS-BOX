@@ -44,8 +44,18 @@ export function GroupsPanel({ bootstrap, canWrite, onNotify }: GroupsPanelProps)
   }, []);
 
   useEffect(() => {
-    void load();
-  }, [load, bootstrap.organization?.activePropertyId]);
+    let active = true;
+    apiRequest<{ groups: GroupSummary[] }>('/inventory/groups')
+      .then((res) => {
+        if (active) setGroups(res.groups);
+      })
+      .catch(() => {
+        // Silencieux si non autorisé
+      });
+    return () => {
+      active = false;
+    };
+  }, [bootstrap.organization?.activePropertyId]);
 
   async function handleCreateGroup(e: React.FormEvent) {
     e.preventDefault();
