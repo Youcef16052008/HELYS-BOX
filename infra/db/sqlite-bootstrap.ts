@@ -10,7 +10,6 @@ import { checkInReservation } from '../operations/frontdesk-service.ts';
 import { createTraceAlert } from '../operations/housekeeping-service.ts';
 import { createRoutingRule, postCharge, postPaymentOrDeposit } from '../ledger/folio-service.ts';
 import { openCashierSession, upsertSecurityPolicy } from '../ledger/cashier-invoice-service.ts';
-import { createFixedCharge } from '../night-audit/precheck-and-chain.ts';
 import {
   applyMultiPropertyMigration,
   syncDefaultOrganizationAndProperties,
@@ -328,7 +327,7 @@ function seedInitialHotelData(db: DatabaseSync, today: string, credentials: Seed
     actorRole: 'RECEPTION',
   });
 
-  // 1. Checked-in stayover with Sonatrach Direct Bill Window 2 + ROOM routed to Window 2 + Fixed Charge BKF
+  // 1. Checked-in stayover with Sonatrach Direct Bill Window 2 + ROOM routed to Window 2 (BB inclut déjà le petit-déjeuner)
   const resInHouse1 = createReservation(db, {
     guestProfileId: 1,
     companyProfileId: 10,
@@ -348,15 +347,6 @@ function seedInitialHotelData(db: DatabaseSync, today: string, credentials: Seed
     targetWindowNo: 2,
     startDate: today,
     endDate: plus2,
-    actorUserId: 2,
-  });
-  createFixedCharge(db, {
-    reservationId: resInHouse1.id,
-    transactionCodeId: 3,
-    amountMinor: 250_000,
-    quantity: 1,
-    startDate: today,
-    endDate: tomorrow,
     actorUserId: 2,
   });
   postCharge(db, {

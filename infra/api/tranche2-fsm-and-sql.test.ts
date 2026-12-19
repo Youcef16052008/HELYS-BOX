@@ -79,7 +79,7 @@ test('Tranche 1 Proof: SQL immutability triggers & uq_no_room_double_booking blo
     const chgRes = await fetch(`${baseUrl}/folios/${inHouse.id}/charges`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${mgrToken}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ transactionCodeId: 3, amountMinor: 250_000, allowWhenNoPost: true }),
+      body: JSON.stringify({ transactionCodeId: 4, amountMinor: 250_000, allowWhenNoPost: true }),
     });
     assert.equal(chgRes.status, 201);
 

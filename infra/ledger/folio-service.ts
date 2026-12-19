@@ -12,6 +12,7 @@ import { extractFiscalActiveFlags } from '../../core/fiscal/feature-flags.ts';
 import { loadPropertyFeatureFlags } from '../fiscal/property-flags-service.ts';
 import { assertMealChargeNotDuplicated } from '../operations/meal-entitlement-service.ts';
 import { assertPaymentReferenceNotReplayed } from './payment-replay-shield.ts';
+import { isCashTransactionCode } from './cash-code.ts';
 import {
   computeTaxMinor,
   evaluateReceptionSecurityGate,
@@ -212,6 +213,10 @@ export function postCharge(
       reservationId: input.reservationId,
       txCode: tc.code,
       confirmDuplicateMeal: input.confirmDuplicateMeal,
+      actorRole: input.actorRole,
+      actorUserId: input.actorUserId,
+      managerPin: input.managerPin,
+      propertyId,
     });
 
     const noPostOverrideAuthorized =
@@ -469,15 +474,8 @@ export function postPaymentOrDeposit(
     const targetWindow = windows.find((w) => w.window_no === windowNo);
     if (!targetWindow) throw new Error(`FOLIO_WINDOW_NOT_FOUND: fenetre ${windowNo} introuvable.`);
 
-    const upperCode = tc.code.toUpperCase();
-    const isNonCashCode =
-      upperCode === 'CARD' ||
-      upperCode === 'CHEQUE' ||
-      upperCode === 'CHECK' ||
-      upperCode === 'BANK_TRANSFER' ||
-      upperCode === 'VIREMENT' ||
-      upperCode === 'TRANSFER';
-    const isCash = input.isCashMovement ?? !isNonCashCode;
+    // Déduction stricte côté serveur : l'override client `isCashMovement` est ignoré.
+    const isCash = isCashTransactionCode(tc.code);
 
     let stampDutyMinor = 0;
     let stampDutyEntryId: number | null = null;

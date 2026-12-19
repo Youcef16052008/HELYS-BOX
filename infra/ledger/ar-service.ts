@@ -1,7 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { assertPaymentReferenceIfRequired } from '../../core/fiscal/dz-fiscal.ts';
+import {
+  assertPaymentReferenceIfRequired,
+  computeStampDutyMinor,
+  DEFAULT_DZ_STAMP_DUTY_BRACKETS,
+} from '../../core/fiscal/dz-fiscal.ts';
+import { extractFiscalActiveFlags } from '../../core/fiscal/feature-flags.ts';
 import { addDaysYmd } from '../../core/inventory/availability-and-pricing.ts';
 import { nowAlgiersIso } from '../../core/operations/fsm.ts';
+import { loadPropertyFeatureFlags } from '../fiscal/property-flags-service.ts';
 import {
   getCurrentBusinessDate,
   hasColumn,
@@ -281,28 +287,86 @@ export function recordArSettlement(
     }
 
     const createdAt = nowAlgiersIso(input.now);
-    const receivedAt = input.receivedAt?.trim() || getCurrentBusinessDate(db, input.propertyId);
+    const businessDate = getCurrentBusinessDate(db, input.propertyId);
+    const receivedAt = input.receivedAt?.trim() || businessDate;
     const ref = input.paymentReference?.trim() || null;
 
-    const ins = db
-      .prepare(
-        `INSERT INTO ar_settlements (
-           property_id, company_profile_id, invoice_id, amount_minor,
-           payment_method, payment_reference, received_at, recorded_by, created_at
-         )
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        input.propertyId,
-        inv.company_profile_id,
-        inv.id,
-        amount,
-        method,
-        ref,
-        receivedAt,
-        input.actorUserId,
-        createdAt
-      );
+    let stampDutyMinor = 0;
+    let cashierSessionId: number | null = null;
+
+    if (method === 'CASH') {
+      const hasCsProp = hasColumn(db, 'cashier_sessions', 'property_id');
+      const openCs = (
+        hasCsProp
+          ? db
+              .prepare(
+                `SELECT id FROM cashier_sessions WHERE property_id = ? AND user_id = ? AND status = 'OPEN'`
+              )
+              .get(input.propertyId, input.actorUserId)
+          : db
+              .prepare(`SELECT id FROM cashier_sessions WHERE user_id = ? AND status = 'OPEN'`)
+              .get(input.actorUserId)
+      ) as { id: number } | undefined;
+      if (!openCs) {
+        throw new Error(
+          'CASHIER_SESSION_REQUIRED: une session de caisse ouverte est obligatoire pour encaisser un reglement AR en especes.'
+        );
+      }
+      cashierSessionId = openCs.id;
+      const flags = loadPropertyFeatureFlags(db, input.propertyId);
+      const activeFlags = extractFiscalActiveFlags(flags, businessDate);
+      stampDutyMinor = computeStampDutyMinor(amount, DEFAULT_DZ_STAMP_DUTY_BRACKETS, 'CASH', activeFlags);
+    }
+
+    const hasStampCol = hasColumn(db, 'ar_settlements', 'stamp_duty_minor');
+    const ins = hasStampCol
+      ? db
+          .prepare(
+            `INSERT INTO ar_settlements (
+               property_id, company_profile_id, invoice_id, amount_minor,
+               payment_method, payment_reference, received_at, recorded_by, created_at,
+               stamp_duty_minor, cashier_session_id
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            input.propertyId,
+            inv.company_profile_id,
+            inv.id,
+            amount,
+            method,
+            ref,
+            receivedAt,
+            input.actorUserId,
+            createdAt,
+            stampDutyMinor,
+            cashierSessionId
+          )
+      : db
+          .prepare(
+            `INSERT INTO ar_settlements (
+               property_id, company_profile_id, invoice_id, amount_minor,
+               payment_method, payment_reference, received_at, recorded_by, created_at
+             )
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            input.propertyId,
+            inv.company_profile_id,
+            inv.id,
+            amount,
+            method,
+            ref,
+            receivedAt,
+            input.actorUserId,
+            createdAt
+          );
+
+    if (method === 'CASH' && cashierSessionId !== null) {
+      db.prepare(
+        `UPDATE cashier_sessions SET expected_drop_minor = expected_drop_minor + ? WHERE id = ?`
+      ).run(amount + stampDutyMinor, cashierSessionId);
+    }
 
     const paidAfter = Number(inv.paid_minor) + amount;
     const remainingAfter = Math.max(0, Number(inv.total_minor) - paidAfter);
@@ -328,6 +392,8 @@ export function recordArSettlement(
       settlementId: Number(ins.lastInsertRowid),
       invoiceId: inv.id,
       amountMinor: amount,
+      stampDutyMinor,
+      cashierSessionId,
       paidMinor: paidAfter,
       remainingMinor: remainingAfter,
       arStatus,

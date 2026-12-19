@@ -330,6 +330,8 @@ export function getReceptionRecentPayments(
     }));
 
   if (options?.actorRole === 'RECEPTION' && options.actorUserId !== undefined) {
+    const resolvedPropId = propertyId ?? 1;
+    const { policy } = loadSecurityPolicyWithHash(db, resolvedPropId);
     const open = getOpenCashierSession(db, { propertyId, userId: options.actorUserId, role: 'RECEPTION' });
     if (!open) return [];
     const rows = db
@@ -339,9 +341,20 @@ export function getReceptionRecentPayments(
          FROM ledger_entries le
          JOIN transaction_codes tc ON tc.id = le.transaction_code_id
          WHERE le.cashier_session_id = ? AND le.entry_type IN ('PAYMENT', 'DEPOSIT')
-         ORDER BY le.id DESC LIMIT 20`
+         ORDER BY le.id DESC LIMIT 3`
       )
       .all(open.id) as Parameters<typeof mapRows>[0];
+    if (policy.blindCashierClosing) {
+      return rows.map((r) => ({
+        id: r.id,
+        businessDate: r.business_date,
+        cashierSessionId: r.cashier_session_id,
+        entryType: r.entry_type,
+        reference: r.reference,
+        paymentLabel: r.payment_label,
+        createdAt: r.created_at,
+      })) as unknown as RecentPaymentRow[];
+    }
     return mapRows(rows);
   }
 

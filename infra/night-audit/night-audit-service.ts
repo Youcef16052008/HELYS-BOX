@@ -322,10 +322,20 @@ export function runAtomicNightAudit(
     // le drop attendu et les mouvements d'encaissement réellement postés.
     const cashierVarianceMinor = (() => {
       if (!hasCsProp) return 0;
+      const hasArTable = hasTable(db, 'ar_settlements');
+      const hasArCsCol = hasArTable && hasColumn(db, 'ar_settlements', 'cashier_session_id');
+      const arCashSql = hasArCsCol
+        ? `COALESCE((
+             SELECT SUM(s.amount_minor + COALESCE(s.stamp_duty_minor, 0))
+             FROM ar_settlements s
+             WHERE s.cashier_session_id = cs.id AND s.payment_method = 'CASH'
+           ), 0)`
+        : '0';
       const rows = db
         .prepare(
           `SELECT cs.id, cs.opening_float_minor, cs.expected_drop_minor, cs.status,
-                  COALESCE(SUM(CASE WHEN tc.category IN ('PAYMENT','DEPOSIT','REFUND') THEN -le.amount_minor ELSE 0 END), 0) AS ledger_cash_minor
+                  COALESCE(SUM(CASE WHEN UPPER(tc.code) = 'CASH' AND le.entry_type IN ('PAYMENT','DEPOSIT','REFUND','VOID') THEN -le.amount_minor ELSE 0 END), 0) AS ledger_cash_minor,
+                  ${arCashSql} AS ar_cash_minor
            FROM cashier_sessions cs
            LEFT JOIN ledger_entries le ON le.cashier_session_id = cs.id
            LEFT JOIN transaction_codes tc ON tc.id = le.transaction_code_id
@@ -338,10 +348,13 @@ export function runAtomicNightAudit(
           expected_drop_minor: number;
           status: string;
           ledger_cash_minor: number;
+          ar_cash_minor: number;
         }>;
       let variance = 0;
       for (const row of rows) {
-        variance += row.expected_drop_minor - (row.opening_float_minor + row.ledger_cash_minor);
+        variance +=
+          row.expected_drop_minor -
+          (row.opening_float_minor + row.ledger_cash_minor + row.ar_cash_minor);
       }
       return variance;
     })();
@@ -350,7 +363,7 @@ export function runAtomicNightAudit(
       revRows.room_rev +
       revRows.other_rev +
       revRows.tourist_tax +
-      revRows.tax_other +
+      revRows.tax_other -
       revRows.payments;
     const unclassifiedMinor = revRows.net_day - recognizedMinor;
     const imbalanceCentimes = unclassifiedMinor + cashierVarianceMinor;

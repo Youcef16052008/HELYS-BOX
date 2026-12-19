@@ -154,6 +154,29 @@ export function appendFiscalZSeal(
     day_charges: number;
   };
 
+  const hasArTable = hasTable(db, 'ar_settlements');
+  const hasArStamp = hasArTable && hasColumn(db, 'ar_settlements', 'stamp_duty_minor');
+  const arTotals = hasArTable
+    ? (db
+        .prepare(
+          `SELECT
+             COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN amount_minor + ${hasArStamp ? 'COALESCE(stamp_duty_minor, 0)' : '0'} ELSE 0 END), 0) AS ar_cash,
+             COALESCE(SUM(CASE WHEN payment_method != 'CASH' THEN amount_minor ELSE 0 END), 0) AS ar_non_cash,
+             COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN ${hasArStamp ? 'COALESCE(stamp_duty_minor, 0)' : '0'} ELSE 0 END), 0) AS ar_stamp
+           FROM ar_settlements
+           WHERE property_id = ? AND received_at = ?`
+        )
+        .get(input.propertyId, input.businessDate) as {
+        ar_cash: number;
+        ar_non_cash: number;
+        ar_stamp: number;
+      })
+    : { ar_cash: 0, ar_non_cash: 0, ar_stamp: 0 };
+
+  const totalCashMinor = Number(totals.total_cash ?? 0) + Number(arTotals.ar_cash ?? 0);
+  const totalNonCashMinor = Number(totals.total_non_cash ?? 0) + Number(arTotals.ar_non_cash ?? 0);
+  const totalStampMinor = Number(totals.total_stamp ?? 0) + Number(arTotals.ar_stamp ?? 0);
+
   const prev = db
     .prepare(
       `SELECT seq_no, grand_total_cumulative_minor, seal_hash
@@ -172,7 +195,7 @@ export function appendFiscalZSeal(
     Number(totals.day_charges ?? 0) +
     Number(totals.total_vat9 ?? 0) +
     Number(totals.total_vat19 ?? 0) +
-    Number(totals.total_stamp ?? 0);
+    totalStampMinor;
   const grandTotalCumulativeMinor = Number(prev?.grand_total_cumulative_minor ?? 0) + dayGrossMinor;
   const createdAt = nowAlgiersIso(input.now);
 
@@ -182,11 +205,11 @@ export function appendFiscalZSeal(
     businessDate: input.businessDate,
     nightAuditRunId: input.nightAuditRunId,
     seqNo,
-    totalCashMinor: Number(totals.total_cash ?? 0),
-    totalNonCashMinor: Number(totals.total_non_cash ?? 0),
+    totalCashMinor,
+    totalNonCashMinor,
     totalVat9Minor: Number(totals.total_vat9 ?? 0),
     totalVat19Minor: Number(totals.total_vat19 ?? 0),
-    totalStampMinor: Number(totals.total_stamp ?? 0),
+    totalStampMinor,
     grandTotalCumulativeMinor,
   });
 
@@ -204,11 +227,11 @@ export function appendFiscalZSeal(
       input.businessDate,
       input.nightAuditRunId,
       seqNo,
-      Number(totals.total_cash ?? 0),
-      Number(totals.total_non_cash ?? 0),
+      totalCashMinor,
+      totalNonCashMinor,
       Number(totals.total_vat9 ?? 0),
       Number(totals.total_vat19 ?? 0),
-      Number(totals.total_stamp ?? 0),
+      totalStampMinor,
       grandTotalCumulativeMinor,
       prevSealHash,
       sealHash,
@@ -221,11 +244,11 @@ export function appendFiscalZSeal(
     businessDate: input.businessDate,
     nightAuditRunId: input.nightAuditRunId,
     seqNo,
-    totalCashMinor: Number(totals.total_cash ?? 0),
-    totalNonCashMinor: Number(totals.total_non_cash ?? 0),
+    totalCashMinor,
+    totalNonCashMinor,
     totalVat9Minor: Number(totals.total_vat9 ?? 0),
     totalVat19Minor: Number(totals.total_vat19 ?? 0),
-    totalStampMinor: Number(totals.total_stamp ?? 0),
+    totalStampMinor,
     grandTotalCumulativeMinor,
     prevSealHash,
     sealHash,

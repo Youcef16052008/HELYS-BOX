@@ -119,4 +119,13 @@ export function applyV11SprintBMigration(db: DatabaseSync): void {
     "TEXT DEFAULT 'PAID' CHECK (ar_status IN ('UNPAID','PARTIAL','PAID'))"
   );
   addColumnIfMissing(db, 'invoices', 'purchase_order_ref', 'TEXT');
+
+  addColumnIfMissing(db, 'ar_settlements', 'stamp_duty_minor', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(
+    db,
+    'ar_settlements',
+    'cashier_session_id',
+    'INTEGER REFERENCES cashier_sessions(id)'
+  );
+  addColumnIfMissing(db, 'fixed_charges', 'confirm_duplicate_meal', 'INTEGER NOT NULL DEFAULT 0');
 }

@@ -418,7 +418,28 @@ test('FIN-019: annulation sur caisse fermée réconcilie le drop attendu au gran
       actorRole: 'RECEPTION',
     });
 
-    // Annulation après clôture : le drop attendu doit suivre le void.
+    // Annulation après clôture (v1.1.1 Fix #5) : refuse sans session OPEN, puis impute sur la nouvelle session OPEN
+    // sans jamais muter la session CLOSED d'origine.
+    assert.throws(
+      () =>
+        postAdjustmentOrVoid(db, {
+          parentEntryId: pay.id,
+          entryType: 'VOID',
+          transactionCodeId: 4,
+          reasonCode: 'TEST-REFUND-AFTER-CLOSE',
+          actorUserId: 1,
+          actorRole: 'MANAGER',
+        }),
+      /CASHIER_SESSION_REQUIRED/
+    );
+
+    const mgrSession = openCashierSession(db, {
+      propertyId: 1,
+      userId: 1,
+      openingFloatMinor: 500_000,
+      actorRole: 'MANAGER',
+    });
+
     postAdjustmentOrVoid(db, {
       parentEntryId: pay.id,
       entryType: 'VOID',
@@ -428,21 +449,17 @@ test('FIN-019: annulation sur caisse fermée réconcilie le drop attendu au gran
       actorRole: 'MANAGER',
     });
 
-    const row = db
+    const oldRow = db
       .prepare(`SELECT expected_drop_minor, status FROM cashier_sessions WHERE id = ?`)
       .get(session.id) as { expected_drop_minor: number; status: string };
-    assert.equal(row.status, 'CLOSED');
-    assert.equal(row.expected_drop_minor, 500_000, 'le drop attendu doit revenir au fond de caisse');
+    assert.equal(oldRow.status, 'CLOSED');
+    assert.equal(oldRow.expected_drop_minor, 700_000, 'la session CLOSED ne doit jamais etre mutee');
 
-    const cash = db
-      .prepare(
-        `SELECT COALESCE(-SUM(le.amount_minor), 0) AS total
-         FROM ledger_entries le
-         JOIN transaction_codes tc ON tc.id = le.transaction_code_id
-         WHERE le.cashier_session_id = ? AND tc.category IN ('PAYMENT','DEPOSIT','REFUND')`
-      )
-      .get(session.id) as { total: number };
-    assert.equal(cash.total, 0, 'le grand livre de caisse doit être à zéro après le void');
+    const newRow = db
+      .prepare(`SELECT expected_drop_minor, status FROM cashier_sessions WHERE id = ?`)
+      .get(mgrSession.id) as { expected_drop_minor: number; status: string };
+    assert.equal(newRow.status, 'OPEN');
+    assert.equal(newRow.expected_drop_minor, 300_000, 'la nouvelle session OPEN doit absorber le void (-200 000)');
   } finally {
     db.close();
   }

@@ -3,6 +3,7 @@ import { verifyManagerPin } from '../../core/ledger/accounting.ts';
 import type { LedgerEntryType, UserRole } from '../../core/ledger/types.ts';
 import {
   getCurrentBusinessDate,
+  hasColumn,
   insertAuditLog,
   resolveFolioWindowPropertyId,
   withTransaction,
@@ -12,6 +13,7 @@ import {
   insertManagerNotification,
   loadSecurityPolicyWithHash,
 } from './ledger-helpers.ts';
+import { isCashTransactionCode } from './cash-code.ts';
 
 export function postAdjustmentOrVoid(
   db: DatabaseSync,
@@ -78,6 +80,53 @@ export function postAdjustmentOrVoid(
       }
     }
 
+    let targetCashierSessionId: number | null = parent.cashier_session_id;
+    let shouldAdjustCashDrawer = false;
+
+    if (
+      input.entryType === 'VOID' &&
+      (parent.entry_type === 'PAYMENT' ||
+        parent.entry_type === 'DEPOSIT' ||
+        String(parent.entry_type) === 'REFUND')
+    ) {
+      const tcRow = db
+        .prepare(`SELECT code FROM transaction_codes WHERE id = ?`)
+        .get(parent.transaction_code_id) as { code: string } | undefined;
+      if (isCashTransactionCode(tcRow?.code)) {
+        shouldAdjustCashDrawer = true;
+        const origSession =
+          parent.cashier_session_id !== null
+            ? (db
+                .prepare(`SELECT id, status FROM cashier_sessions WHERE id = ?`)
+                .get(parent.cashier_session_id) as { id: number; status: string } | undefined)
+            : undefined;
+
+        if (origSession && origSession.status === 'OPEN') {
+          targetCashierSessionId = origSession.id;
+        } else {
+          // Ne JAMAIS muter une session CLOSED ou AUTO_CLOSED : imputer sur la session OPEN courante.
+          const hasCsProp = hasColumn(db, 'cashier_sessions', 'property_id');
+          const currentOpen = (
+            hasCsProp
+              ? db
+                  .prepare(
+                    `SELECT id FROM cashier_sessions WHERE property_id = ? AND user_id = ? AND status = 'OPEN'`
+                  )
+                  .get(propertyId, input.actorUserId)
+              : db
+                  .prepare(`SELECT id FROM cashier_sessions WHERE user_id = ? AND status = 'OPEN'`)
+                  .get(input.actorUserId)
+          ) as { id: number } | undefined;
+          if (!currentOpen) {
+            throw new Error(
+              'CASHIER_SESSION_REQUIRED: session d origine fermee — une session de caisse OPEN est requise pour effectuer ce VOID especes.'
+            );
+          }
+          targetCashierSessionId = currentOpen.id;
+        }
+      }
+    }
+
     const appended = appendChainedLedgerEntry(db, {
       propertyId,
       businessDate,
@@ -86,7 +135,7 @@ export function postAdjustmentOrVoid(
       // desequilibre HT/TVA/CA et rend la reconciliation impossible.
       transactionCodeId:
         input.entryType === 'VOID' ? parent.transaction_code_id : input.transactionCodeId,
-      cashierSessionId: parent.cashier_session_id,
+      cashierSessionId: targetCashierSessionId,
       agentUserId: input.actorUserId,
       counterpartyProfileId: parent.counterparty_profile_id,
       entryType: input.entryType,
@@ -139,35 +188,13 @@ export function postAdjustmentOrVoid(
         cascadedVoidEntryIds.push(childVoid.id);
       }
 
-      if (
-        (parent.entry_type === 'PAYMENT' || parent.entry_type === 'DEPOSIT') &&
-        parent.cashier_session_id !== null
-      ) {
-        const tcRow = db
-          .prepare(`SELECT code FROM transaction_codes WHERE id = ?`)
-          .get(parent.transaction_code_id) as { code: string } | undefined;
-        const upperCode = (tcRow?.code ?? '').toUpperCase();
-        const isNonCash =
-          upperCode === 'CARD' ||
-          upperCode === 'CHEQUE' ||
-          upperCode === 'CHECK' ||
-          upperCode === 'BANK_TRANSFER' ||
-          upperCode === 'VIREMENT' ||
-          upperCode === 'TRANSFER';
-        if (!isNonCash) {
-          const csRow = db
-                    .prepare(`SELECT status FROM cashier_sessions WHERE id = ?`)
-                    .get(parent.cashier_session_id) as { status: string } | undefined;
-                if (csRow) {
-                  // Le drop attendu doit suivre le grand livre même après clôture : une
-                  // annulation/ajustement sur une caisse déjà fermée ne doit pas laisser
-                  // expected_drop_minor désynchronisé (réconciliation nightly impossible).
-                  db.prepare(
-                    `UPDATE cashier_sessions SET expected_drop_minor = expected_drop_minor + ? WHERE id = ?`
-                  ).run(parent.amount_minor, parent.cashier_session_id);
-                  cashierDrawerAdjusted = true;
-                }
-        }
+      if (shouldAdjustCashDrawer && targetCashierSessionId !== null) {
+        // PAYMENT/DEPOSIT ont parent.amount_minor < 0 -> annuler diminue expected_drop_minor.
+        // REFUND a parent.amount_minor > 0 -> annuler ré-augmente expected_drop_minor.
+        db.prepare(
+          `UPDATE cashier_sessions SET expected_drop_minor = expected_drop_minor + ? WHERE id = ?`
+        ).run(parent.amount_minor, targetCashierSessionId);
+        cashierDrawerAdjusted = true;
       }
     }
 

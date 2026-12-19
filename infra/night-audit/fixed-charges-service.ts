@@ -1,7 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { assertValidYmd } from '../../core/inventory/availability-and-pricing.ts';
 import type { FixedChargeRecord } from '../../core/night-audit/types.ts';
-import { insertAuditLog, resolveReservationPropertyId, withTransaction } from '../inventory/db-tx.ts';
+import { hasColumn, insertAuditLog, resolveReservationPropertyId, withTransaction } from '../inventory/db-tx.ts';
+import type { UserRole } from '../../core/ledger/types.ts';
+import { assertMealChargeNotDuplicated } from '../operations/meal-entitlement-service.ts';
 
 export function listFixedCharges(db: DatabaseSync, reservationId: number): FixedChargeRecord[] {
   const rows = db
@@ -42,6 +44,9 @@ export function createFixedCharge(
     readonly startDate: string;
     readonly endDate: string;
     readonly actorUserId: number;
+    readonly actorRole?: UserRole;
+    readonly managerPin?: string;
+    readonly confirmDuplicateMeal?: boolean;
   }
 ): FixedChargeRecord {
   assertValidYmd(input.startDate, 'startDate');
@@ -59,20 +64,38 @@ export function createFixedCharge(
     const resExists = db.prepare(`SELECT id FROM reservations WHERE id = ?`).get(input.reservationId);
     if (!resExists) throw new Error(`RESERVATION_NOT_FOUND: reservation ${input.reservationId} introuvable.`);
     const tc = db
-      .prepare(`SELECT id, category FROM transaction_codes WHERE id = ?`)
-      .get(input.transactionCodeId) as { id: number; category: string } | undefined;
+      .prepare(`SELECT id, code, category FROM transaction_codes WHERE id = ?`)
+      .get(input.transactionCodeId) as { id: number; code: string; category: string } | undefined;
     if (!tc) throw new Error(`TX_CODE_NOT_FOUND: code transaction ${input.transactionCodeId} introuvable.`);
     if (tc.category !== 'CHARGE') {
       throw new Error(`INVALID_TX_CATEGORY: fixed_charge requiert une categorie CHARGE (${tc.category}).`);
     }
 
     const propertyId = resolveReservationPropertyId(db, input.reservationId);
-    const inserted = db
-      .prepare(
-        `INSERT INTO fixed_charges (reservation_id, transaction_code_id, amount_minor, quantity, start_date, end_date, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, 1)`
-      )
-      .run(input.reservationId, input.transactionCodeId, input.amountMinor, quantity, input.startDate, input.endDate);
+    assertMealChargeNotDuplicated(db, {
+      reservationId: input.reservationId,
+      txCode: tc.code,
+      confirmDuplicateMeal: input.confirmDuplicateMeal,
+      actorRole: input.actorRole,
+      actorUserId: input.actorUserId,
+      managerPin: input.managerPin,
+      propertyId,
+    });
+
+    const hasConfirmCol = hasColumn(db, 'fixed_charges', 'confirm_duplicate_meal');
+    const inserted = hasConfirmCol
+      ? db
+          .prepare(
+            `INSERT INTO fixed_charges (reservation_id, transaction_code_id, amount_minor, quantity, start_date, end_date, is_active, confirm_duplicate_meal)
+             VALUES (?, ?, ?, ?, ?, ?, 1, ?)`
+          )
+          .run(input.reservationId, input.transactionCodeId, input.amountMinor, quantity, input.startDate, input.endDate, input.confirmDuplicateMeal ? 1 : 0)
+      : db
+          .prepare(
+            `INSERT INTO fixed_charges (reservation_id, transaction_code_id, amount_minor, quantity, start_date, end_date, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, 1)`
+          )
+          .run(input.reservationId, input.transactionCodeId, input.amountMinor, quantity, input.startDate, input.endDate);
     const id = Number(inserted.lastInsertRowid);
 
     insertAuditLog(db, {

@@ -237,6 +237,16 @@ export function createReservation(
       );
 
     const reservationId = Number(insertRes.lastInsertRowid);
+    if (hasColumn(db, 'reservations', 'meal_plan_code')) {
+      const rpRow = db
+        .prepare(`SELECT includes_breakfast FROM rate_plans WHERE id = ?`)
+        .get(input.ratePlanId) as { includes_breakfast: number } | undefined;
+      const derivedMealPlan = rpRow?.includes_breakfast === 1 ? 'BB' : 'RO';
+      db.prepare(`UPDATE reservations SET meal_plan_code = ? WHERE id = ?`).run(
+        derivedMealPlan,
+        reservationId
+      );
+    }
     const hasNightProp = hasColumn(db, 'reservation_nights', 'property_id');
     const insertNight = db.prepare(
       `INSERT INTO reservation_nights (${hasNightProp ? 'property_id, ' : ''}reservation_id, stay_date, room_type_id, room_id, rate_minor, status)

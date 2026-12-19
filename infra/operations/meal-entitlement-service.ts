@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { verifyManagerPin } from '../../core/ledger/accounting.ts';
+import type { UserRole } from '../../core/ledger/types.ts';
 import { nowAlgiersIso } from '../../core/operations/fsm.ts';
 import {
   getCurrentBusinessDate,
@@ -7,6 +9,7 @@ import {
   insertAuditLog,
   withTransaction,
 } from '../inventory/db-tx.ts';
+import { insertManagerNotification, loadSecurityPolicyWithHash } from '../ledger/ledger-helpers.ts';
 
 export type MealPlanCode = 'RO' | 'BB' | 'HB' | 'FB' | 'AI';
 
@@ -21,6 +24,14 @@ export interface BreakfastBoardRow {
   readonly paxAllowed: number;
   readonly paxServed: number;
   readonly servedAt: string | null;
+}
+
+export function isBreakfastIncludedOnStay(
+  mealPlanCode: string | null | undefined,
+  ratePlanIncludesBreakfast: number | boolean | null | undefined
+): boolean {
+  if (ratePlanIncludesBreakfast === 1 || ratePlanIncludesBreakfast === true) return true;
+  return MEAL_PLANS_WITH_BREAKFAST.has((mealPlanCode ?? '').trim().toUpperCase());
 }
 
 /**
@@ -39,8 +50,9 @@ export function assertRateMappedForCheckIn(db: DatabaseSync, reservationId: numb
 }
 
 /**
- * ID-005 : Empêche la double facturation involontaire d'un petit-déjeuner (BKF)
- * lorsqu'il est déjà inclus dans le plan repas (BB / HB / FB / AI).
+ * ID-005 + Audit P1 : Empêche la double facturation d'un petit-déjeuner (BKF)
+ * lorsqu'il est inclus via `meal_plan_code` OU `rate_plans.includes_breakfast`.
+ * Une dérogation `confirmDuplicateMeal: true` exige `MANAGER`/`ADMIN` ou un `X-Manager-PIN` valide.
  */
 export function assertMealChargeNotDuplicated(
   db: DatabaseSync,
@@ -48,20 +60,75 @@ export function assertMealChargeNotDuplicated(
     readonly reservationId: number;
     readonly txCode: string;
     readonly confirmDuplicateMeal?: boolean;
+    readonly actorRole?: UserRole;
+    readonly actorUserId?: number;
+    readonly managerPin?: string;
+    readonly propertyId?: number;
   }
 ): void {
-  if (params.confirmDuplicateMeal === true) return;
   if (params.txCode.trim().toUpperCase() !== 'BKF') return;
-  if (!hasColumn(db, 'reservations', 'meal_plan_code')) return;
-
+  const hasMealCol = hasColumn(db, 'reservations', 'meal_plan_code');
   const row = db
-    .prepare(`SELECT meal_plan_code, confirmation_no FROM reservations WHERE id = ?`)
-    .get(params.reservationId) as { meal_plan_code: string; confirmation_no: string } | undefined;
-  if (row && MEAL_PLANS_WITH_BREAKFAST.has(row.meal_plan_code.toUpperCase())) {
+    .prepare(
+      `SELECT ${hasMealCol ? "COALESCE(r.meal_plan_code, 'RO')" : "'RO'"} AS meal_plan_code,
+              COALESCE(rp.includes_breakfast, 0) AS includes_breakfast,
+              r.confirmation_no,
+              ${hasColumn(db, 'reservations', 'property_id') ? 'COALESCE(r.property_id, 1)' : '1'} AS property_id
+       FROM reservations r
+       LEFT JOIN rate_plans rp ON rp.id = r.rate_plan_id
+       WHERE r.id = ?`
+    )
+    .get(params.reservationId) as
+    | {
+        meal_plan_code: string;
+        includes_breakfast: number;
+        confirmation_no: string;
+        property_id: number;
+      }
+    | undefined;
+  if (!row) return;
+
+  const included = isBreakfastIncludedOnStay(row.meal_plan_code, row.includes_breakfast);
+  if (!included) return;
+
+  const effectiveCode =
+    MEAL_PLANS_WITH_BREAKFAST.has(row.meal_plan_code.toUpperCase()) ? row.meal_plan_code.toUpperCase() : 'BB';
+
+  if (params.confirmDuplicateMeal !== true) {
     throw new Error(
-      `MEAL_ALREADY_INCLUDED: le petit-dejeuner est deja inclus dans la formule ${row.meal_plan_code} (${row.confirmation_no}). Confirmer explicitement (confirmDuplicateMeal: true) pour facturer en extra.`
+      `MEAL_ALREADY_INCLUDED: le petit-dejeuner est deja inclus dans la formule ${effectiveCode} (${row.confirmation_no}). Confirmer explicitement (confirmDuplicateMeal: true) avec approbation manager pour facturer en extra.`
     );
   }
+
+  const propertyId = params.propertyId ?? row.property_id;
+  const isPrivileged = params.actorRole === 'ADMIN' || params.actorRole === 'MANAGER';
+  if (!isPrivileged) {
+    const { managerPinHash } = loadSecurityPolicyWithHash(db, propertyId);
+    if (!verifyManagerPin(params.managerPin, managerPinHash)) {
+      throw new Error(
+        `MANAGER_PIN_REQUIRED: X-Manager-PIN requis pour autoriser une double facturation BKF sur ${effectiveCode} (${row.confirmation_no}).`
+      );
+    }
+  }
+
+  const actorUserId = params.actorUserId ?? 1;
+  insertManagerNotification(db, {
+    propertyId,
+    eventType: 'RECEPTION_DISCOUNT_OVERRIDE',
+    severity: 'WARNING',
+    actorUserId,
+    entityType: 'reservations',
+    entityId: params.reservationId,
+    message: `Derogation double facturation BKF autorisee sur ${row.confirmation_no} (formule ${effectiveCode}).`,
+  });
+  insertAuditLog(db, {
+    propertyId,
+    entityType: 'reservations',
+    entityId: params.reservationId,
+    action: 'DUPLICATE_BREAKFAST_OVERRIDE',
+    userId: actorUserId,
+    payload: { confirmationNo: row.confirmation_no, mealPlanCode: effectiveCode, actorRole: params.actorRole ?? 'UNKNOWN' },
+  });
 }
 
 /**
@@ -82,11 +149,13 @@ export function getBreakfastBoard(
               COALESCE(rm.room_number, '—') AS room_number,
               TRIM(COALESCE(p.first_name, '') || ' ' || p.last_name) AS guest_name,
               ${hasMealCol ? "COALESCE(r.meal_plan_code, 'RO')" : "'RO'"} AS meal_plan_code,
+              COALESCE(rp.includes_breakfast, 0) AS includes_breakfast,
               (r.adults + r.children) AS pax_allowed,
               ${hasCheckinTable ? 'COALESCE(mc.pax_served, 0)' : '0'} AS pax_served,
               ${hasCheckinTable ? 'mc.served_at' : 'NULL'} AS served_at
        FROM reservations r
        JOIN profiles p ON p.id = r.guest_profile_id
+       LEFT JOIN rate_plans rp ON rp.id = r.rate_plan_id
        LEFT JOIN rooms rm ON rm.id = r.room_id
        ${
          hasCheckinTable
@@ -105,6 +174,7 @@ export function getBreakfastBoard(
     room_number: string;
     guest_name: string;
     meal_plan_code: string;
+    includes_breakfast: number;
     pax_allowed: number;
     pax_served: number;
     served_at: string | null;
@@ -113,13 +183,15 @@ export function getBreakfastBoard(
   return {
     businessDate: bdate,
     rows: rawRows.map((r) => {
-      const code = (r.meal_plan_code?.toUpperCase() || 'RO') as MealPlanCode;
-      const included = MEAL_PLANS_WITH_BREAKFAST.has(code);
+      const rawCode = (r.meal_plan_code?.toUpperCase() || 'RO') as MealPlanCode;
+      const included = isBreakfastIncludedOnStay(rawCode, r.includes_breakfast);
+      const effectiveCode: MealPlanCode =
+        included && rawCode === 'RO' ? 'BB' : rawCode;
       return {
         reservationId: r.reservation_id,
         roomNumber: r.room_number,
         guestName: r.guest_name,
-        mealPlanCode: code,
+        mealPlanCode: effectiveCode,
         breakfastIncluded: included,
         paxAllowed: included ? Math.max(0, Number(r.pax_allowed)) : 0,
         paxServed: Number(r.pax_served ?? 0),
@@ -150,10 +222,12 @@ export function checkInBreakfast(
       .prepare(
         `SELECT r.id, r.property_id, r.status, r.adults, r.children,
                 COALESCE(r.meal_plan_code, 'RO') AS meal_plan_code,
+                COALESCE(rp.includes_breakfast, 0) AS includes_breakfast,
                 COALESCE(rm.room_number, '—') AS room_number,
                 TRIM(COALESCE(p.first_name, '') || ' ' || p.last_name) AS guest_name
          FROM reservations r
          JOIN profiles p ON p.id = r.guest_profile_id
+         LEFT JOIN rate_plans rp ON rp.id = r.rate_plan_id
          LEFT JOIN rooms rm ON rm.id = r.room_id
          WHERE r.id = ? AND r.property_id = ?`
       )
@@ -165,6 +239,7 @@ export function checkInBreakfast(
           adults: number;
           children: number;
           meal_plan_code: string;
+          includes_breakfast: number;
           room_number: string;
           guest_name: string;
         }
@@ -177,8 +252,9 @@ export function checkInBreakfast(
       throw new Error('RESERVATION_NOT_IN_HOUSE: le client doit etre en maison pour le pointage petit-dejeuner.');
     }
 
-    const code = (res.meal_plan_code?.toUpperCase() || 'RO') as MealPlanCode;
-    const included = MEAL_PLANS_WITH_BREAKFAST.has(code);
+    const rawCode = (res.meal_plan_code?.toUpperCase() || 'RO') as MealPlanCode;
+    const included = isBreakfastIncludedOnStay(rawCode, res.includes_breakfast);
+    const code: MealPlanCode = included && rawCode === 'RO' ? 'BB' : rawCode;
     const paxAllowed = included ? Math.max(0, res.adults + res.children) : 0;
     const paxServed = input.paxServed !== undefined ? Math.max(1, Math.floor(Number(input.paxServed))) : Math.max(1, paxAllowed || 1);
     const servedAt = nowAlgiersIso(input.now);

@@ -18,8 +18,8 @@ const AR_WRITE_ROLES: readonly UserRole[] = ['ADMIN', 'MANAGER'];
 
 function mapArError(res: Response, err: unknown): void {
   const msg = err instanceof Error ? err.message : 'Erreur AR.';
-  if (msg.includes('DUPLICATE_PAYMENT_REFERENCE')) {
-    res.status(409).json({ error: 'DUPLICATE_PAYMENT_REFERENCE', message: msg });
+  if (msg.includes('DUPLICATE_PAYMENT_REFERENCE') || msg.includes('CASHIER_SESSION_REQUIRED')) {
+    res.status(409).json({ error: msg.split(':')[0].trim(), message: msg });
     return;
   }
   if (msg.includes('PAYMENT_REFERENCE_REQUIRED') || msg.includes('OVERPAYMENT_REJECTED')) {

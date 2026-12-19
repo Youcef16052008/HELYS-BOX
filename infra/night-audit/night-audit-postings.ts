@@ -4,7 +4,8 @@ import type { TaxRegime } from '../../core/fiscal/dz-fiscal.ts';
 import { computeTaxMinor, resolveTargetWindowNo } from '../../core/ledger/accounting.ts';
 import type { UserRole } from '../../core/ledger/types.ts';
 import { assertReservationTransition } from '../../core/operations/fsm.ts';
-import { hasColumn, getPropertyFiscalContext } from '../inventory/db-tx.ts';
+import { hasColumn, getPropertyFiscalContext, insertAuditLog } from '../inventory/db-tx.ts';
+import { isBreakfastIncludedOnStay } from '../operations/meal-entitlement-service.ts';
 import { listRoutingRules, loadFolioWindows } from '../ledger/folio-query-service.ts';
 import { appendChainedLedgerEntry } from '../ledger/ledger-helpers.ts';
 import { reversePostedNights } from '../ledger/folio-service.ts';
@@ -262,15 +263,21 @@ export function postActiveFixedCharges(
   const propertyId = params.propertyId ?? 1;
   const taxRegime: TaxRegime = params.taxRegime ?? 'REEL';
   const hasProp = hasColumn(db, 'reservations', 'property_id');
+  const hasMealCol = hasColumn(db, 'reservations', 'meal_plan_code');
+  const hasFcConfirm = hasColumn(db, 'fixed_charges', 'confirm_duplicate_meal');
 
   const dueFixedCharges = (
     hasProp
       ? db
           .prepare(
             `SELECT fc.id, fc.reservation_id, fc.transaction_code_id, fc.amount_minor, fc.quantity,
-                    tc.default_tax_bps, r.guest_profile_id
+                    ${hasFcConfirm ? 'COALESCE(fc.confirm_duplicate_meal, 0)' : '0'} AS confirm_duplicate_meal,
+                    tc.code AS tx_code, tc.default_tax_bps, r.guest_profile_id,
+                    ${hasMealCol ? "COALESCE(r.meal_plan_code, 'RO')" : "'RO'"} AS meal_plan_code,
+                    COALESCE(rp.includes_breakfast, 0) AS includes_breakfast
              FROM fixed_charges fc
              JOIN reservations r ON r.id = fc.reservation_id
+             LEFT JOIN rate_plans rp ON rp.id = r.rate_plan_id
              JOIN transaction_codes tc ON tc.id = fc.transaction_code_id
              WHERE r.property_id = ?
                AND r.status = 'CHECKED_IN'
@@ -283,9 +290,13 @@ export function postActiveFixedCharges(
       : db
           .prepare(
             `SELECT fc.id, fc.reservation_id, fc.transaction_code_id, fc.amount_minor, fc.quantity,
-                    tc.default_tax_bps, r.guest_profile_id
+                    ${hasFcConfirm ? 'COALESCE(fc.confirm_duplicate_meal, 0)' : '0'} AS confirm_duplicate_meal,
+                    tc.code AS tx_code, tc.default_tax_bps, r.guest_profile_id,
+                    ${hasMealCol ? "COALESCE(r.meal_plan_code, 'RO')" : "'RO'"} AS meal_plan_code,
+                    COALESCE(rp.includes_breakfast, 0) AS includes_breakfast
              FROM fixed_charges fc
              JOIN reservations r ON r.id = fc.reservation_id
+             LEFT JOIN rate_plans rp ON rp.id = r.rate_plan_id
              JOIN transaction_codes tc ON tc.id = fc.transaction_code_id
              WHERE r.status = 'CHECKED_IN'
                AND fc.is_active = 1
@@ -300,8 +311,12 @@ export function postActiveFixedCharges(
     transaction_code_id: number;
     amount_minor: number;
     quantity: number;
+    confirm_duplicate_meal: number;
+    tx_code: string;
     default_tax_bps: number;
     guest_profile_id: number;
+    meal_plan_code: string;
+    includes_breakfast: number;
   }>;
 
   let fixedChargesPostedCount = 0;
@@ -309,6 +324,27 @@ export function postActiveFixedCharges(
   let fixedTaxMinor = 0;
 
   for (const fc of dueFixedCharges) {
+    if (
+      fc.tx_code.trim().toUpperCase() === 'BKF' &&
+      fc.confirm_duplicate_meal !== 1 &&
+      isBreakfastIncludedOnStay(fc.meal_plan_code, fc.includes_breakfast)
+    ) {
+      insertAuditLog(db, {
+        propertyId,
+        entityType: 'fixed_charges',
+        entityId: fc.id,
+        action: 'SKIPPED_INCLUDED_BREAKFAST_FIXED_CHARGE',
+        userId: params.actorUserId,
+        payload: {
+          reservationId: fc.reservation_id,
+          businessDate: params.businessDate,
+          mealPlanCode: fc.meal_plan_code,
+          includesBreakfast: fc.includes_breakfast === 1,
+          amountMinor: fc.amount_minor * fc.quantity,
+        },
+      });
+      continue;
+    }
     const { folioId } = ensureFolioAndWindow1(db, fc.reservation_id, fc.guest_profile_id, propertyId);
     const fcRef = `NA:FIXED:${fc.id}:${params.businessDate}`;
     const existing = db

@@ -65,6 +65,7 @@ function mapNightAuditErrorStatus(message: string): number {
     message.includes('OVERDUE_DEPARTURES_BLOCKER') ||
     message.includes('NIGHT_AUDIT_SEALED') ||
     message.includes('NIGHT_AUDIT_BLOCKED') ||
+    message.includes('MEAL_ALREADY_INCLUDED') ||
     message.includes('UNIQUE constraint')
   ) {
     return 409;
@@ -138,6 +139,9 @@ export function createNightAuditRouter(db: DatabaseSync, options: NightAuditRout
         startDate: String(req.body?.startDate ?? ''),
         endDate: String(req.body?.endDate ?? ''),
         actorUserId: req.actor!.userId,
+        actorRole: req.actor!.role,
+        managerPin: readManagerPin(req),
+        confirmDuplicateMeal: Boolean(req.body?.confirmDuplicateMeal),
       });
       res.status(201).json(created);
     } catch (err) {

@@ -415,8 +415,15 @@ export function createAuthAndInventoryRouter(db: DatabaseSync, signer: SessionSi
         createdByUserId: req.actor!.userId,
       });
       if (hasColumn(db, 'reservations', 'meal_plan_code')) {
-        const rawMeal = String(req.body?.mealPlanCode ?? 'RO').toUpperCase();
-        const mealPlanCode = ['RO', 'BB', 'HB', 'FB', 'AI'].includes(rawMeal) ? rawMeal : 'RO';
+        const rpRow = db
+          .prepare(`SELECT includes_breakfast FROM rate_plans WHERE id = ?`)
+          .get(Number(req.body?.ratePlanId ?? 1)) as { includes_breakfast: number } | undefined;
+        const includesBkf = rpRow?.includes_breakfast === 1;
+        const rawMeal = req.body?.mealPlanCode !== undefined ? String(req.body.mealPlanCode).trim().toUpperCase() : '';
+        let mealPlanCode = ['RO', 'BB', 'HB', 'FB', 'AI'].includes(rawMeal) ? rawMeal : includesBkf ? 'BB' : 'RO';
+        if (includesBkf && mealPlanCode === 'RO') {
+          mealPlanCode = 'BB';
+        }
         db.prepare(
           `UPDATE reservations
            SET meal_plan_code = ?, meal_plan_prepaid = ?, unmapped_rate_flag = ?
