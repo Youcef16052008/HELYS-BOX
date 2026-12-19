@@ -7,9 +7,10 @@ import type { PDFFont, PDFPage } from 'pdf-lib';
 import { formatInvoiceAmountInWordsMention } from '../fiscal/amount-in-words.ts';
 import type { InvoiceSnapshotPayload } from '../ledger/types.ts';
 import type { PoliceRecord } from '../operations/police-form.ts';
+import { shapeArabicForPdf } from './arabic-shaping.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const FONT_PATH = join(__dirname, 'fonts', 'tahoma.ttf');
+const FONT_PATH = join(__dirname, 'fonts', 'DejaVuSans.ttf');
 
 let cachedFontBytes: Uint8Array | null = null;
 function loadUnicodeFontBytes(): Uint8Array {
@@ -62,7 +63,7 @@ function createA4Writer(doc: PDFDocument, font: PDFFont) {
     const color = opts?.color ? rgb(...opts.color) : rgb(0.08, 0.1, 0.14);
     for (const chunk of wrapText(text, font, size, MAX_W)) {
       ensureSpace(gap);
-      page.drawText(chunk, { x: MARGIN_X, y, size, font, color });
+      page.drawText(shapeArabicForPdf(chunk), { x: MARGIN_X, y, size, font, color });
       y -= gap;
     }
   };
